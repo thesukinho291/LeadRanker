@@ -6,7 +6,7 @@ try:
     import customtkinter as ctk
     from PIL import Image
 
-    from src.ai_message import gerar_mensagem
+    from src.message_builder import gerar_mensagem
     from src.excel_exporter import exportar_excel
     from src.places_api import buscar_leads_openstreetmap
     from src.site_analyzer import analisar_sites

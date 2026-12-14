@@ -1,4 +1,4 @@
-from src.ai_message import gerar_mensagem
+from src.message_builder import gerar_mensagem
 
 
 def classificar_lead(score):
