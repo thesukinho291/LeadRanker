@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FonteOpenStreetMap, CidadeNaoEncontrada, MapaIndisponivel, type CacheMapa } from '../../server/fontes/openstreetmap'
-import { filtrosPorNicho } from '../../server/fontes/filtros'
+import { filtrosPorNicho, pareceSupermercado } from '../../server/fontes/filtros'
 import type { EmpresaBruta } from '../../server/fontes/tipos'
 
 const nominatimSorocaba = [{ boundingbox: ['-23.6', '-23.4', '-47.6', '-47.3'] }]
@@ -45,11 +45,49 @@ function montar(respostas: { nominatim?: unknown; overpass?: Response }, cache =
 }
 
 describe('filtrosPorNicho', () => {
-  it('padaria usa o filtro de comércio de alimentos', () => {
-    expect(filtrosPorNicho('Padaria')).toContain('["shop"~"supermarket|convenience|bakery|butcher"]')
+  it('padaria busca só padarias, não supermercado, conveniência nem açougue', () => {
+    const f = filtrosPorNicho('Padaria')
+    expect(f).toEqual(['["shop"~"^(bakery|pastry)$"]', '["amenity"="cafe"]["name"~"padaria|panificadora|panificação",i]'])
+    expect(f.join(' ')).not.toMatch(/supermarket|convenience|butcher/)
+  })
+  it('supermercado busca mercados, açougue busca açougues', () => {
+    expect(filtrosPorNicho('Supermercado')).toEqual(['["shop"~"^(supermarket|convenience|greengrocer)$"]'])
+    expect(filtrosPorNicho('Açougue')).toEqual(['["shop"="butcher"]'])
+  })
+  it('cada nicho de comida fica no seu tipo', () => {
+    expect(filtrosPorNicho('Restaurante')).toEqual(['["amenity"="restaurant"]'])
+    expect(filtrosPorNicho('Lanchonete')).toEqual(['["amenity"="fast_food"]'])
+    expect(filtrosPorNicho('Pizzaria')).toEqual([
+      '["amenity"~"^(restaurant|fast_food)$"]["cuisine"~"pizza"]',
+      '["amenity"~"^(restaurant|fast_food)$"]["name"~"pizz",i]',
+    ])
+    expect(filtrosPorNicho('Cafeteria')).toEqual(['["amenity"="cafe"]'])
+  })
+  it('barbearia não vira bar, e dentista busca só dentista', () => {
+    expect(filtrosPorNicho('Barbearia')).toEqual(['["shop"="hairdresser"]'])
+    expect(filtrosPorNicho('Dentista')).toEqual(['["amenity"="dentist"]', '["healthcare"="dentist"]'])
+  })
+  it('veterinário não traz pet shop', () => {
+    expect(filtrosPorNicho('Veterinária')).toEqual(['["amenity"="veterinary"]'])
+    expect(filtrosPorNicho('Pet shop')).toEqual(['["shop"="pet"]'])
+  })
+  it('plural também funciona', () => {
+    expect(filtrosPorNicho('Padarias')).toEqual(filtrosPorNicho('Padaria'))
   })
   it('nicho desconhecido busca pelo nome', () => {
     expect(filtrosPorNicho('Marmoraria')).toEqual(['["name"~"Marmoraria",i]'])
+  })
+})
+
+describe('pareceSupermercado', () => {
+  it('reconhece supermercado pelas etiquetas ou pelo nome', () => {
+    expect(pareceSupermercado({ name: 'Padaria do Assaí', shop: 'bakery' })).toBe(true)
+    expect(pareceSupermercado({ name: 'Minuto Pão de Açúcar', shop: 'bakery' })).toBe(true)
+    expect(pareceSupermercado({ name: 'Assaí Atacadista', shop: 'bakery' })).toBe(true)
+    expect(pareceSupermercado({ name: 'Loja X', shop: 'supermarket' })).toBe(true)
+    expect(pareceSupermercado({ name: 'Atacadão', shop: 'wholesale' })).toBe(true)
+    expect(pareceSupermercado({ name: 'Padaria Real', shop: 'bakery' })).toBe(false)
+    expect(pareceSupermercado({ name: 'Pão da Vila', shop: 'bakery' })).toBe(false)
   })
 })
 
@@ -59,7 +97,27 @@ describe('FonteOpenStreetMap', () => {
     await fonte.buscar('Sorocaba', 'Padaria', 10)
     const consulta = decodeURIComponent(chamadas.find((c) => c.url.includes('overpass'))!.corpo!)
     expect(consulta).toContain('out meta center')
-    expect(consulta).toContain('["shop"~"supermarket|convenience|bakery|butcher"]')
+    expect(consulta).toContain('node["shop"~"^(bakery|pastry)$"](')
+  })
+
+  it('busca de padaria descarta supermercado; busca de supermercado não', async () => {
+    const comMercados = {
+      elements: [
+        elemento(1, { name: 'Padaria Real', shop: 'bakery' }),
+        elemento(2, { name: 'Assaí Atacadista', shop: 'bakery' }),
+        elemento(3, { name: 'Minuto Pão de Açúcar', shop: 'supermarket' }),
+      ],
+    }
+    const padaria = await montar({ overpass: Response.json(comMercados) }).fonte.buscar('Sorocaba', 'Padaria', 10)
+    expect(padaria.map((e) => e.nome)).toEqual(['Padaria Real'])
+    const mercado = await montar({ overpass: Response.json(comMercados) }).fonte.buscar('Sorocaba', 'Supermercado', 10)
+    expect(mercado).toHaveLength(3)
+  })
+
+  it('resultado guardado com o filtro antigo não é usado (chave do cache mudou)', async () => {
+    const { fonte, cache } = montar({})
+    await fonte.buscar('Sorocaba', 'Padaria', 10)
+    expect([...cache.buscas.keys()]).toEqual(['v2|sorocaba|padaria'])
   })
 
   it('cidade que o Nominatim não acha lança CidadeNaoEncontrada', async () => {

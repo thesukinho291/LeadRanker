@@ -1,6 +1,6 @@
 // Busca empresas no OpenStreetMap: Nominatim acha a cidade, Overpass acha as empresas.
 // Regras do Nominatim: no máximo 1 pedido por segundo e um User-Agent que identifique o app.
-import { filtrosPorNicho } from './filtros.js'
+import { filtrosPorNicho, nichoAceitaSupermercado, pareceSupermercado } from './filtros.js'
 import { detectarRede } from './rede.js'
 import { normalizarTexto } from './texto.js'
 import type { EmpresaBruta, FonteDeEmpresas } from './tipos.js'
@@ -38,7 +38,8 @@ const VALIDADE_CACHE_MS = 7 * 24 * 3600 * 1000
 const INTERVALO_NOMINATIM_MS = 1000
 
 export function chaveBusca(cidade: string, nicho: string) {
-  return `${normalizarTexto(cidade)}|${normalizarTexto(nicho)}`
+  // "v2": buscas guardadas com os filtros antigos (que traziam supermercado em "padaria") não valem mais.
+  return `v2|${normalizarTexto(cidade)}|${normalizarTexto(nicho)}`
 }
 
 type ElementoOsm = {
@@ -82,7 +83,9 @@ export class FonteOpenStreetMap implements FonteDeEmpresas {
 
     const bbox = await this.caixaDaCidade(cidade)
     const elementos = await this.consultarOverpass(nicho, bbox, qtd)
-    const empresas = this.montarEmpresas(elementos)
+    const aceitaMercado = nichoAceitaSupermercado(nicho)
+    const doNicho = aceitaMercado ? elementos : elementos.filter((e) => !pareceSupermercado(e.tags ?? {}))
+    const empresas = this.montarEmpresas(doNicho)
     await this.deps.cache.gravarBusca(chave, empresas)
     return empresas.slice(0, qtd)
   }
