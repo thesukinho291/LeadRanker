@@ -124,6 +124,23 @@ describe('FonteOpenStreetMap', () => {
     expect(urls.filter((u) => !u.includes('nominatim'))).toHaveLength(2)
   })
 
+  it('servidor que responde 200 mas com erro por dentro (HTML ou "runtime error") conta como falha', async () => {
+    const urls: string[] = []
+    let n = 0
+    const f = (async (url: string) => {
+      if (String(url).includes('nominatim')) return Response.json(nominatimSorocaba)
+      urls.push(String(url))
+      n++
+      if (n === 1) return new Response('<html>runtime error: open64</html>', { status: 200 })
+      if (n === 2) return Response.json({ elements: [], remark: 'runtime error: Query timed out' })
+      return Response.json(overpass)
+    }) as typeof fetch
+    const fonte = new FonteOpenStreetMap({ fetch: f, cache: cacheVazio(), esperar: async () => {}, agora: () => 0 })
+    const empresas = await fonte.buscar('Sorocaba', 'Padaria', 10)
+    expect(empresas.length).toBeGreaterThan(0)
+    expect(urls).toHaveLength(3)
+  })
+
   it('servidor que não responde é abandonado (cada tentativa tem tempo limite)', async () => {
     const sinais: Array<AbortSignal | null | undefined> = []
     const f = (async (url: string, init?: RequestInit) => {

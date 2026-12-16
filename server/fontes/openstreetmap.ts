@@ -28,13 +28,12 @@ export const USER_AGENT = 'LeadRanker/2.0 (+https://github.com/thesukinho291/Lea
 const NOMINATIM = 'https://nominatim.openstreetmap.org/search'
 const PHOTON = 'https://photon.komoot.io/api/'
 // O Overpass tem vários servidores públicos. Se o principal estiver lento ou fora do ar, tenta o próximo.
-// 3 tentativas de até 15 s cabem nos 60 s da função na Vercel.
+// Somando os tempos limite (45 s) ainda cabe nos 60 s da função na Vercel.
 const SERVIDORES_OVERPASS = [
-  'https://overpass-api.de/api/interpreter',
-  'https://overpass.private.coffee/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter',
+  { url: 'https://overpass-api.de/api/interpreter', tempoMs: 12_000 },
+  { url: 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', tempoMs: 23_000 },
+  { url: 'https://overpass.kumi.systems/api/interpreter', tempoMs: 10_000 },
 ]
-const TEMPO_POR_SERVIDOR_MS = 15_000
 const VALIDADE_CACHE_MS = 7 * 24 * 3600 * 1000
 const INTERVALO_NOMINATIM_MS = 1000
 
@@ -151,19 +150,25 @@ export class FonteOpenStreetMap implements FonteDeEmpresas {
     const consulta = `[out:json][timeout:25];\n(\n  ${blocos.join(' ')}\n);\nout meta center ${Math.max(qtd * 5, 40)};`
     const motivos: string[] = []
     for (const servidor of SERVIDORES_OVERPASS) {
-      const nome = new URL(servidor).host
+      const nome = new URL(servidor.url).host
       try {
-        const r = await this.deps.fetch(servidor, {
+        const r = await this.deps.fetch(servidor.url, {
           method: 'POST',
           headers: { 'User-Agent': USER_AGENT, 'Content-Type': 'application/x-www-form-urlencoded' },
           body: `data=${encodeURIComponent(consulta)}`,
-          signal: AbortSignal.timeout(TEMPO_POR_SERVIDOR_MS),
+          signal: AbortSignal.timeout(servidor.tempoMs),
         })
         if (!r.ok) {
           motivos.push(`${nome} respondeu ${r.status}`)
           continue
         }
-        const dados = (await r.json()) as { elements?: ElementoOsm[] }
+        // Servidor com defeito às vezes responde 200 com uma página de erro em HTML, ou com um JSON
+        // que avisa "runtime error". Nos dois casos o resultado não serve: vai para o próximo.
+        const dados = (await r.json()) as { elements?: ElementoOsm[]; remark?: string }
+        if (dados.remark?.includes('runtime error')) {
+          motivos.push(`${nome}: ${dados.remark.slice(0, 80)}`)
+          continue
+        }
         return dados.elements ?? []
       } catch (erro) {
         motivos.push(`${nome}: ${erro instanceof Error ? erro.name : String(erro)}`)
