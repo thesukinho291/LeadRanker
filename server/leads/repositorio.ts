@@ -17,6 +17,7 @@ export type Lead = Record<string, unknown>
 export type RepositorioLeads = {
   listar(ownerId: string, filtros: FiltrosLeads): Promise<{ leads: Lead[]; total: number }>
   pegar(ownerId: string, id: string): Promise<Lead | null>
+  atualizar(ownerId: string, id: string, valores: Lead): Promise<Lead | null>
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -55,6 +56,13 @@ export const repositorioLeads: RepositorioLeads = {
   async pegar(ownerId, id) {
     if (!UUID.test(id)) return null
     const { data, error } = await daConta(ownerId).select('leads').eq('id', id).maybeSingle()
+    if (error) throw error
+    return data ? semDono(data as unknown as Lead) : null
+  },
+
+  async atualizar(ownerId, id, valores) {
+    if (!UUID.test(id)) return null
+    const { data, error } = await daConta(ownerId).update('leads', valores).eq('id', id).select().maybeSingle()
     if (error) throw error
     return data ? semDono(data as unknown as Lead) : null
   },

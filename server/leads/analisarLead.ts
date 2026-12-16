@@ -1,0 +1,106 @@
+// Análise de um lead: abre o site, recalcula a nota com o que achou e pede à IA o resumo e a mensagem.
+// Se a IA falhar, o lead ganha a mensagem padrão e a resposta avisa o motivo.
+import { analisarComIa as analisarComIaPadrao, type EntradaIa, type RespostaIa } from '../ia/gemini'
+import type { Perfil } from '../ia/instrucao'
+import { daConta } from '../db/daConta'
+import { usarLimite as usarLimitePadrao } from '../limites'
+import { calcularNota } from '../nota/calcularNota'
+import { mensagemPadrao } from '../nota/mensagemPadrao'
+import { avaliarConfianca } from '../qualidade/confianca'
+import { analisarSite as analisarSitePadrao, type AnaliseSite } from '../site/analisarSite'
+import type { Lead } from './repositorio'
+
+export type DepsAnalise = {
+  lerPerfil: (ownerId: string) => Promise<Perfil | null>
+  usarLimite: (ownerId: string) => Promise<boolean>
+  analisarSite: (site: string) => Promise<AnaliseSite>
+  analisarComIa: (entrada: EntradaIa, perfil: Perfil) => Promise<RespostaIa>
+  agora: () => Date
+}
+
+export async function lerPerfil(ownerId: string): Promise<Perfil | null> {
+  const { data, error } = await daConta(ownerId).select('perfis', 'nome,empresa,oferta,cidade,exemplos_texto').maybeSingle()
+  if (error) throw error
+  if (!data) return null
+  const p = data as unknown as Record<string, string>
+  return { nome: p.nome, empresa: p.empresa, oferta: p.oferta, cidade: p.cidade, exemplosTexto: p.exemplos_texto }
+}
+
+export const depsAnalisePadrao: DepsAnalise = {
+  lerPerfil,
+  usarLimite: (ownerId) => usarLimitePadrao(ownerId, 'analise'),
+  analisarSite: (site) => analisarSitePadrao(site),
+  analisarComIa: (entrada, perfil) => analisarComIaPadrao(entrada, perfil),
+  agora: () => new Date(),
+}
+
+// Nome e o que a pessoa oferece são o mínimo para a IA escrever em nome dela.
+export function perfilCompleto(p: Perfil | null): p is Perfil {
+  return Boolean(p && p.nome.trim() && p.oferta.trim())
+}
+
+const AVISO_IA = {
+  limite: 'Não consegui usar a IA agora (limite do plano grátis). Usei a mensagem padrão.',
+  erro: 'Não consegui usar a IA agora. Usei a mensagem padrão.',
+}
+
+const texto = (v: unknown) => (typeof v === 'string' ? v : '')
+
+export async function analisarLead(lead: Lead, perfil: Perfil, deps: DepsAnalise): Promise<{ valores: Lead; avisoIa?: string }> {
+  const site = texto(lead.site)
+  const analise = site ? await deps.analisarSite(site) : null
+  const editados = Array.isArray(lead.editados) ? (lead.editados as string[]) : []
+
+  const nota = calcularNota({
+    telefone: texto(lead.telefone),
+    endereco: texto(lead.endereco),
+    site,
+    instagram: texto(lead.instagram),
+    siteBasico: analise?.siteBasico ?? false,
+    siteMotivos: analise?.motivos ?? [],
+    rede: Boolean(lead.rede),
+    motivoRede: texto(lead.motivo_rede),
+    camposPreenchidosOsm: Number(lead.campos_preenchidos_osm ?? 0),
+  })
+
+  const confianca = avaliarConfianca(
+    {
+      telefoneMapa: texto(lead.telefone) || null,
+      telefonesSite: analise?.telefonesSite ?? [],
+      whatsappSite: analise?.whatsappSite ?? null,
+      editadoEm: (lead.osm_editado_em as string | null) ?? null,
+      site,
+      endereco: texto(lead.endereco),
+      instagram: texto(lead.instagram),
+      editados,
+    },
+    deps.agora(),
+  )
+
+  // Só dados públicos da empresa vão para a IA.
+  const dadosPublicos = {
+    nome: lead.nome, nicho: lead.nicho, cidade: lead.cidade, endereco: lead.endereco,
+    telefone: lead.telefone, site, instagram: lead.instagram,
+  }
+  const resposta = await deps.analisarComIa({ lead: dadosPublicos, nota, textoSite: analise?.textoLimpo ?? '' }, perfil)
+
+  const whatsapp = lead.whatsapp ?? analise?.whatsappSite ?? null
+  const base: Lead = {
+    site_analise: analise,
+    whatsapp,
+    nota: nota.nota,
+    nota_partes: nota.partes,
+    classificacao: nota.classificacao,
+    motivos: nota.motivos,
+    confianca,
+    atualizado_em: deps.agora().toISOString(),
+  }
+
+  if (resposta.ok) return { valores: { ...base, ia: resposta.ia, mensagem: resposta.ia.mensagem } }
+
+  const mensagem = mensagemPadrao({
+    nicho: texto(lead.nicho), cidade: texto(lead.cidade), site, instagram: texto(lead.instagram),
+    siteBasico: analise?.siteBasico ?? false, siteMotivos: analise?.motivos ?? [],
+  })
+  return { valores: { ...base, mensagem }, avisoIa: AVISO_IA[resposta.motivo] }
+}

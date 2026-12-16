@@ -18,6 +18,7 @@ function montar() {
       return { leads: [{ id: 'l1', nome: 'Padaria', nota: 80 }], total: 1 }
     },
     pegar: async (ownerId, id) => (ownerId === 'u1' && id === 'l1' ? { id: 'l1', nome: 'Padaria', nota: 80 } : null),
+    atualizar: async () => null,
   }
   const app = new Hono<Ambiente>()
   app.route('/leads', criarRotasLeads({ autenticar, repo }))

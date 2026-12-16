@@ -1,0 +1,127 @@
+// Transforma as empresas vindas do mapa em leads da conta e grava.
+// Regras: busca repetida não mexe na etapa do funil, dado que a pessoa editou não é
+// sobrescrito pelo mapa, e lead com mesmo telefone/site/nome perto de outro é marcado como duplicado.
+import type { EmpresaBruta } from '../fontes/tipos'
+import { calcularNota } from '../nota/calcularNota'
+import { avaliarConfianca } from '../qualidade/confianca'
+import { acharDuplicado } from '../qualidade/duplicados'
+import { normalizarTelefone } from '../qualidade/telefone'
+import type { AnaliseSite } from '../site/analisarSite'
+import { daConta } from '../db/daConta'
+import type { Lead } from './repositorio'
+
+export type LeadExistente = {
+  id: string
+  osm_type: string
+  osm_id: number
+  nome: string
+  telefone: string | null
+  whatsapp: string | null
+  site: string
+  instagram: string
+  endereco: string
+  lat: number
+  lon: number
+  editados: string[]
+  site_analise: AnaliseSite | null
+}
+
+const COLUNAS_EXISTENTE = 'id,osm_type,osm_id,nome,telefone,whatsapp,site,instagram,endereco,lat,lon,editados,site_analise'
+
+export function montarLinhas(
+  empresas: EmpresaBruta[],
+  existentes: LeadExistente[],
+  cidade: string,
+  nicho: string,
+  agora: Date,
+): Lead[] {
+  const porOsm = new Map(existentes.map((e) => [`${e.osm_type}/${e.osm_id}`, e]))
+  const jaVistos = existentes.map((e) => ({ id: e.id, telefone: e.telefone, site: e.site, nome: e.nome, lat: e.lat, lon: e.lon }))
+
+  return empresas.map((emp) => {
+    const antigo = porOsm.get(`${emp.osmType}/${emp.osmId}`)
+    const editados = antigo?.editados ?? []
+    const manter = <T>(campo: string, doMapa: T, doAntigo: T | undefined): T =>
+      editados.includes(campo) && antigo ? (doAntigo as T) : doMapa
+
+    const telefone = manter('telefone', normalizarTelefone(emp.telefoneBruto), antigo?.telefone)
+    const site = manter('site', emp.site, antigo?.site)
+    const instagram = manter('instagram', emp.instagram, antigo?.instagram)
+    const endereco = manter('endereco', emp.endereco, antigo?.endereco)
+    const nome = manter('nome', emp.nome, antigo?.nome)
+    const analise = antigo?.site_analise ?? null
+
+    const nota = calcularNota({
+      telefone: telefone ?? '',
+      endereco,
+      site,
+      instagram,
+      siteBasico: analise?.siteBasico ?? false,
+      siteMotivos: analise?.motivos ?? [],
+      rede: emp.rede,
+      motivoRede: emp.motivoRede,
+      camposPreenchidosOsm: emp.camposPreenchidosOsm,
+    })
+
+    const confianca = avaliarConfianca(
+      {
+        telefoneMapa: telefone,
+        telefonesSite: analise?.telefonesSite ?? [],
+        whatsappSite: analise?.whatsappSite ?? null,
+        editadoEm: emp.editadoEm,
+        site,
+        endereco,
+        instagram,
+        editados,
+      },
+      agora,
+    )
+
+    const outros = jaVistos.filter((v) => v.id !== antigo?.id)
+    const duplicadoDe = acharDuplicado({ id: antigo?.id, telefone, site, nome, lat: emp.lat, lon: emp.lon }, outros)
+
+    return {
+      osm_type: emp.osmType,
+      osm_id: emp.osmId,
+      nome,
+      telefone,
+      site,
+      instagram,
+      endereco,
+      cidade,
+      nicho,
+      lat: emp.lat,
+      lon: emp.lon,
+      osm_editado_em: emp.editadoEm,
+      osm_versao: emp.versao,
+      campos_preenchidos_osm: emp.camposPreenchidosOsm,
+      rede: emp.rede,
+      motivo_rede: emp.motivoRede,
+      duplicado_de: duplicadoDe,
+      nota: nota.nota,
+      nota_partes: nota.partes,
+      classificacao: nota.classificacao,
+      motivos: nota.motivos,
+      confianca,
+      atualizado_em: agora.toISOString(),
+    }
+  })
+}
+
+export async function salvarBusca(
+  ownerId: string,
+  empresas: EmpresaBruta[],
+  cidade: string,
+  nicho: string,
+  agora = new Date(),
+): Promise<Lead[]> {
+  if (empresas.length === 0) return []
+  const conta = daConta(ownerId)
+  const { data: existentes, error: e1 } = await conta.select('leads', COLUNAS_EXISTENTE)
+  if (e1) throw e1
+  const linhas = montarLinhas(empresas, existentes as unknown as LeadExistente[], cidade, nicho, agora)
+  const { data, error } = await conta.upsert('leads', linhas, 'owner_id,osm_type,osm_id').select()
+  if (error) throw error
+  const salvos = (data as unknown as Lead[]).map(({ owner_id: _o, ...resto }) => resto)
+  return salvos.sort((a, b) => Number(b.nota) - Number(a.nota))
+}

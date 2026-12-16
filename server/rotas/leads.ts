@@ -1,10 +1,12 @@
-// Rotas de leads: listar e ver um lead. Todas pedem login (token de sessão ou chave lr_).
+// Rotas de leads: listar, ver um lead e analisar. Todas pedem login (token de sessão ou chave lr_).
 import { Hono, type MiddlewareHandler } from 'hono'
 import { z } from 'zod'
 import { autenticar as autenticarPadrao } from '../auth/autenticar'
 import { responderErro } from '../http/erro'
 import { validar } from '../http/validar'
+import { analisarLead, depsAnalisePadrao, perfilCompleto, type DepsAnalise } from '../leads/analisarLead'
 import { repositorioLeads, type RepositorioLeads } from '../leads/repositorio'
+import { mensagemLimite } from '../limites'
 import type { Ambiente } from '../tipos'
 
 const filtrosListagem = z.object({
@@ -15,9 +17,10 @@ const filtrosListagem = z.object({
   pagina: z.coerce.number({ error: 'Precisa ser um número.' }).int('Precisa ser um número inteiro.').min(1, 'A primeira página é 1.').default(1),
 })
 
-export type DepsLeads = { autenticar: MiddlewareHandler<Ambiente>; repo: RepositorioLeads }
+export type DepsLeads = { autenticar: MiddlewareHandler<Ambiente>; repo: RepositorioLeads; analise?: DepsAnalise }
 
 export function criarRotasLeads(deps: DepsLeads = { autenticar: autenticarPadrao, repo: repositorioLeads }) {
+  const analise = deps.analise ?? depsAnalisePadrao
   const rotas = new Hono<Ambiente>()
   rotas.use('*', deps.autenticar)
 
@@ -33,6 +36,29 @@ export function criarRotasLeads(deps: DepsLeads = { autenticar: autenticarPadrao
     const lead = await deps.repo.pegar(c.get('ownerId'), c.req.param('id'))
     if (!lead) return responderErro(c, 404, 'lead_nao_encontrado', 'Não achei esse lead.')
     return c.json({ lead })
+  })
+
+  rotas.post('/:id/analisar', async (c) => {
+    const ownerId = c.get('ownerId')
+    const id = c.req.param('id')
+    const lead = await deps.repo.pegar(ownerId, id)
+    if (!lead) return responderErro(c, 404, 'lead_nao_encontrado', 'Não achei esse lead.')
+
+    // Na demonstração os leads já vêm analisados; não gasta o mapa nem a IA.
+    if (c.get('anonimo')) return c.json({ lead })
+
+    const perfil = await analise.lerPerfil(ownerId)
+    if (!perfilCompleto(perfil)) {
+      return responderErro(c, 422, 'perfil_incompleto', "Preencha 'Meu perfil' antes de analisar com IA.")
+    }
+    if (!(await analise.usarLimite(ownerId))) {
+      return responderErro(c, 429, 'limite_atingido', mensagemLimite('analise', analise.agora()))
+    }
+
+    const { valores, avisoIa } = await analisarLead(lead, perfil, analise)
+    const atualizado = await deps.repo.atualizar(ownerId, id, valores)
+    if (!atualizado) return responderErro(c, 404, 'lead_nao_encontrado', 'Não achei esse lead.')
+    return c.json(avisoIa ? { lead: atualizado, avisoIa } : { lead: atualizado })
   })
 
   return rotas
