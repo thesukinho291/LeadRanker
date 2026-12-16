@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest'
+import { FonteOpenStreetMap, CidadeNaoEncontrada, MapaIndisponivel, type CacheMapa } from '../../server/fontes/openstreetmap'
+import { filtrosPorNicho } from '../../server/fontes/filtros'
+import type { EmpresaBruta } from '../../server/fontes/tipos'
+
+const nominatimSorocaba = [{ boundingbox: ['-23.6', '-23.4', '-47.6', '-47.3'] }]
+
+function elemento(id: number, tags: Record<string, string>, extra: object = {}) {
+  return { type: 'node', id, lat: -23.5, lon: -47.45, timestamp: '2021-03-04T10:00:00Z', version: 7, tags, ...extra }
+}
+
+const overpass = {
+  elements: [
+    elemento(1, { name: 'Padaria Real', phone: '(15) 3232-1010', 'addr:street': 'Rua A', 'addr:housenumber': '1' }),
+    elemento(2, { name: 'Padaria Real', 'addr:street': 'Rua B' }),
+    elemento(3, { name: 'Padaria Real', 'addr:street': 'Rua C' }),
+    elemento(4, { name: 'Pão da Vila', website: 'http://paodavila.com.br', 'contact:instagram': '@paodavila' }),
+    elemento(5, { name: 'Subway Centro' }),
+    elemento(6, { amenity: 'cafe' }),
+  ],
+}
+
+function cacheVazio(): CacheMapa & { buscas: Map<string, { empresas: EmpresaBruta[]; criadoEm: number }> } {
+  const geocode = new Map<string, [number, number, number, number]>()
+  const buscas = new Map<string, { empresas: EmpresaBruta[]; criadoEm: number }>()
+  return {
+    buscas,
+    lerGeocode: async (c) => geocode.get(c) ?? null,
+    gravarGeocode: async (c, b) => void geocode.set(c, b),
+    lerBusca: async (k) => buscas.get(k) ?? null,
+    gravarBusca: async (k, e) => void buscas.set(k, { empresas: e, criadoEm: Date.now() }),
+  }
+}
+
+function montar(respostas: { nominatim?: unknown; overpass?: Response }, cache = cacheVazio()) {
+  const chamadas: { url: string; corpo?: string }[] = []
+  const esperas: number[] = []
+  const f = (async (url: string, init?: RequestInit) => {
+    chamadas.push({ url: String(url), corpo: init?.body ? String(init.body) : undefined })
+    if (String(url).includes('nominatim')) return Response.json(respostas.nominatim ?? nominatimSorocaba)
+    return respostas.overpass ?? Response.json(overpass)
+  }) as typeof fetch
+  const fonte = new FonteOpenStreetMap({ fetch: f, cache, esperar: async (ms) => void esperas.push(ms), agora: () => 0 })
+  return { fonte, chamadas, esperas, cache }
+}
+
+describe('filtrosPorNicho', () => {
+  it('padaria usa o filtro de comércio de alimentos', () => {
+    expect(filtrosPorNicho('Padaria')).toContain('["shop"~"supermarket|convenience|bakery|butcher"]')
+  })
+  it('nicho desconhecido busca pelo nome', () => {
+    expect(filtrosPorNicho('Marmoraria')).toEqual(['["name"~"Marmoraria",i]'])
+  })
+})
+
+describe('FonteOpenStreetMap', () => {
+  it('pede metadados ao Overpass (out meta center)', async () => {
+    const { fonte, chamadas } = montar({})
+    await fonte.buscar('Sorocaba', 'Padaria', 10)
+    const consulta = decodeURIComponent(chamadas.find((c) => c.url.includes('overpass'))!.corpo!)
+    expect(consulta).toContain('out meta center')
+    expect(consulta).toContain('["shop"~"supermarket|convenience|bakery|butcher"]')
+  })
+
+  it('cidade que o Nominatim não acha lança CidadeNaoEncontrada', async () => {
+    const { fonte } = montar({ nominatim: [] })
+    await expect(fonte.buscar('Sorocabaa', 'Padaria', 10)).rejects.toBeInstanceOf(CidadeNaoEncontrada)
+  })
+
+  it('Overpass ocupado lança MapaIndisponivel', async () => {
+    const { fonte } = montar({ overpass: new Response('busy', { status: 429 }) })
+    await expect(fonte.buscar('Sorocaba', 'Padaria', 10)).rejects.toBeInstanceOf(MapaIndisponivel)
+  })
+
+  it('mesmo nome 3 vezes na busca vira rede', async () => {
+    const { fonte } = montar({})
+    const r = await fonte.buscar('Sorocaba', 'Padaria', 10)
+    const reais = r.filter((e) => e.nome === 'Padaria Real')
+    expect(reais).toHaveLength(3)
+    expect(reais.every((e) => e.rede && e.motivoRede === 'nome aparece 3 vezes nesta busca')).toBe(true)
+  })
+
+  it('marca conhecida vira rede', async () => {
+    const { fonte } = montar({})
+    const r = await fonte.buscar('Sorocaba', 'Padaria', 10)
+    expect(r.find((e) => e.nome === 'Subway Centro')).toMatchObject({ rede: true, motivoRede: "nome contém 'subway'" })
+  })
+
+  it('guarda data e versão da última edição e ignora elemento sem nome', async () => {
+    const { fonte } = montar({})
+    const r = await fonte.buscar('Sorocaba', 'Padaria', 10)
+    expect(r).toHaveLength(5)
+    expect(r[0]).toMatchObject({ osmType: 'node', osmId: 1, editadoEm: '2021-03-04T10:00:00Z', versao: 7, telefoneBruto: '(15) 3232-1010', endereco: 'Rua A, 1', camposPreenchidosOsm: 4 })
+    expect(r.find((e) => e.nome === 'Pão da Vila')).toMatchObject({ site: 'http://paodavila.com.br', instagram: '@paodavila' })
+  })
+
+  it('respeita a quantidade pedida', async () => {
+    const { fonte } = montar({})
+    expect(await fonte.buscar('Sorocaba', 'Padaria', 2)).toHaveLength(2)
+  })
+
+  it('espera 1 segundo entre dois pedidos ao Nominatim', async () => {
+    const { fonte, esperas } = montar({})
+    await fonte.buscar('Sorocaba', 'Padaria', 10)
+    await fonte.buscar('Votorantim', 'Padaria', 10)
+    expect(esperas).toEqual([1000])
+  })
+
+  it('usa o cache de menos de 7 dias e não chama o Overpass', async () => {
+    const { fonte, chamadas } = montar({})
+    await fonte.buscar('Sorocaba', 'Padaria', 10)
+    const antes = chamadas.length
+    await fonte.buscar('sorocaba', 'padaria', 10)
+    expect(chamadas.length).toBe(antes)
+  })
+})

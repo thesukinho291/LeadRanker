@@ -1,0 +1,163 @@
+// Busca empresas no OpenStreetMap: Nominatim acha a cidade, Overpass acha as empresas.
+// Regras do Nominatim: no máximo 1 pedido por segundo e um User-Agent que identifique o app.
+import { filtrosPorNicho } from './filtros'
+import { detectarRede } from './rede'
+import { normalizarTexto } from './texto'
+import type { EmpresaBruta, FonteDeEmpresas } from './tipos'
+
+export class CidadeNaoEncontrada extends Error {}
+export class MapaIndisponivel extends Error {}
+
+export type Bbox = [sul: number, oeste: number, norte: number, leste: number]
+
+export type CacheMapa = {
+  lerGeocode(cidade: string): Promise<Bbox | null>
+  gravarGeocode(cidade: string, bbox: Bbox): Promise<void>
+  lerBusca(chave: string): Promise<{ empresas: EmpresaBruta[]; criadoEm: number } | null>
+  gravarBusca(chave: string, empresas: EmpresaBruta[]): Promise<void>
+}
+
+type Deps = {
+  fetch: typeof fetch
+  cache: CacheMapa
+  esperar?: (ms: number) => Promise<void>
+  agora?: () => number
+}
+
+export const USER_AGENT = 'LeadRanker/2.0 (+https://github.com/thesukinho291/LeadRanker)'
+const NOMINATIM = 'https://nominatim.openstreetmap.org/search'
+const OVERPASS = 'https://overpass-api.de/api/interpreter'
+const VALIDADE_CACHE_MS = 7 * 24 * 3600 * 1000
+const INTERVALO_NOMINATIM_MS = 1000
+
+export function chaveBusca(cidade: string, nicho: string) {
+  return `${normalizarTexto(cidade)}|${normalizarTexto(nicho)}`
+}
+
+type ElementoOsm = {
+  type: 'node' | 'way' | 'relation'
+  id: number
+  lat?: number
+  lon?: number
+  center?: { lat: number; lon: number }
+  timestamp?: string
+  version?: number
+  tags?: Record<string, string>
+}
+
+function montarEndereco(t: Record<string, string>) {
+  const partes: string[] = []
+  const rua = t['addr:street']
+  if (rua) partes.push(t['addr:housenumber'] ? `${rua}, ${t['addr:housenumber']}` : rua)
+  const bairro = t['addr:suburb'] || t['addr:neighbourhood']
+  if (bairro) partes.push(bairro)
+  if (t['addr:city']) partes.push(t['addr:city'])
+  return partes.join(' - ') || 'Endereço não informado'
+}
+
+const CAMPOS_UTEIS = ['name', 'phone', 'contact:phone', 'website', 'contact:website', 'addr:street', 'addr:housenumber', 'opening_hours']
+
+export class FonteOpenStreetMap implements FonteDeEmpresas {
+  private ultimoNominatim = -Infinity
+  private readonly esperar: (ms: number) => Promise<void>
+  private readonly agora: () => number
+
+  constructor(private readonly deps: Deps) {
+    this.esperar = deps.esperar ?? ((ms) => new Promise((r) => setTimeout(r, ms)))
+    this.agora = deps.agora ?? Date.now
+  }
+
+  async buscar(cidade: string, nicho: string, quantidade: number): Promise<EmpresaBruta[]> {
+    const qtd = Math.max(1, Math.min(quantidade, 50))
+    const chave = chaveBusca(cidade, nicho)
+    const guardada = await this.deps.cache.lerBusca(chave)
+    if (guardada && Date.now() - guardada.criadoEm < VALIDADE_CACHE_MS) return guardada.empresas.slice(0, qtd)
+
+    const bbox = await this.caixaDaCidade(cidade)
+    const elementos = await this.consultarOverpass(nicho, bbox, qtd)
+    const empresas = this.montarEmpresas(elementos)
+    await this.deps.cache.gravarBusca(chave, empresas)
+    return empresas.slice(0, qtd)
+  }
+
+  private async caixaDaCidade(cidade: string): Promise<Bbox> {
+    const chave = normalizarTexto(cidade)
+    const guardada = await this.deps.cache.lerGeocode(chave)
+    if (guardada) return guardada
+
+    const espera = INTERVALO_NOMINATIM_MS - (this.agora() - this.ultimoNominatim)
+    if (espera > 0) await this.esperar(espera)
+    this.ultimoNominatim = this.agora()
+
+    const url = `${NOMINATIM}?${new URLSearchParams({ q: `${cidade}, Brasil`, format: 'json', limit: '1' })}`
+    let resultados: Array<{ boundingbox: string[] }>
+    try {
+      const r = await this.deps.fetch(url, { headers: { 'User-Agent': USER_AGENT } })
+      if (!r.ok) throw new MapaIndisponivel(`Nominatim ${r.status}`)
+      resultados = await r.json()
+    } catch (erro) {
+      if (erro instanceof MapaIndisponivel) throw erro
+      throw new MapaIndisponivel(String(erro))
+    }
+    if (!resultados.length) throw new CidadeNaoEncontrada(cidade)
+    const [sul, norte, oeste, leste] = resultados[0].boundingbox.map(Number)
+    const bbox: Bbox = [sul, oeste, norte, leste]
+    await this.deps.cache.gravarGeocode(chave, bbox)
+    return bbox
+  }
+
+  private async consultarOverpass(nicho: string, [s, o, n, l]: Bbox, qtd: number): Promise<ElementoOsm[]> {
+    const area = `(${s},${o},${n},${l})`
+    const blocos = filtrosPorNicho(nicho).flatMap((f) => [`node${f}${area};`, `way${f}${area};`, `relation${f}${area};`])
+    const consulta = `[out:json][timeout:25];\n(\n  ${blocos.join(' ')}\n);\nout meta center ${Math.max(qtd * 5, 40)};`
+    try {
+      const r = await this.deps.fetch(OVERPASS, {
+        method: 'POST',
+        headers: { 'User-Agent': USER_AGENT, 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: `data=${encodeURIComponent(consulta)}`,
+      })
+      if (!r.ok) throw new MapaIndisponivel(`Overpass ${r.status}`)
+      const dados = (await r.json()) as { elements?: ElementoOsm[] }
+      return dados.elements ?? []
+    } catch (erro) {
+      if (erro instanceof MapaIndisponivel) throw erro
+      throw new MapaIndisponivel(String(erro))
+    }
+  }
+
+  private montarEmpresas(elementos: ElementoOsm[]): EmpresaBruta[] {
+    const comNome = elementos.filter((e) => e.tags?.name?.trim())
+    const nomes = new Map<string, number>()
+    for (const e of comNome) {
+      const n = normalizarTexto(e.tags!.name)
+      nomes.set(n, (nomes.get(n) ?? 0) + 1)
+    }
+
+    const vistos = new Set<string>()
+    const empresas: EmpresaBruta[] = []
+    for (const e of comNome) {
+      const t = e.tags!
+      const chave = normalizarTexto(`${t.name}-${t['addr:street'] ?? ''}-${t.phone ?? ''}`)
+      if (vistos.has(chave)) continue
+      vistos.add(chave)
+      const { rede, motivo } = detectarRede(t, nomes)
+      empresas.push({
+        osmType: e.type,
+        osmId: e.id,
+        nome: t.name.trim(),
+        telefoneBruto: t.phone || t['contact:phone'] || t.mobile || '',
+        site: t.website || t['contact:website'] || '',
+        instagram: (t['contact:instagram'] || t.instagram || t['social_media:instagram'] || '').trim(),
+        endereco: montarEndereco(t),
+        lat: e.lat ?? e.center?.lat ?? 0,
+        lon: e.lon ?? e.center?.lon ?? 0,
+        editadoEm: e.timestamp ?? null,
+        versao: e.version ?? null,
+        camposPreenchidosOsm: CAMPOS_UTEIS.filter((c) => t[c]).length,
+        rede,
+        motivoRede: motivo,
+      })
+    }
+    return empresas
+  }
+}
