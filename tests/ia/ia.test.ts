@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest'
+import { montarInstrucao, type Perfil } from '../../server/ia/instrucao'
+import { analisarComIa } from '../../server/ia/gemini'
+import { descartarInventado, type ResultadoIa } from '../../server/ia/validar'
+
+const perfil: Perfil = { nome: 'Ana', empresa: '', oferta: 'fotos de produto', cidade: 'Campinas', exemplosTexto: '' }
+
+const ia: ResultadoIa = {
+  resumo: 'Padaria no centro.',
+  parece_ativa: 'sim',
+  motivo_ativa: 'Site com promoção deste mês.',
+  explicacao_nota: 'Nota alta porque tem telefone e não tem site.',
+  mensagem: 'Oi, tudo bem?',
+  telefone_normalizado: '+5515998765432',
+  instagram_normalizado: '@padariareal',
+}
+
+const entrada = {
+  lead: { nome: 'Padaria Real', telefone: '(15) 99876-5432' },
+  nota: { nota: 84, partes: { contato: 90, presenca: 75, oportunidade: 90, dados: 78 }, classificacao: 'quente' as const, motivos: [] },
+  textoSite: 'Siga @padariareal',
+}
+
+function respostaGemini(texto: string) {
+  return Response.json({ candidates: [{ content: { parts: [{ text: texto }] } }] })
+}
+
+describe('montarInstrucao', () => {
+  it('troca os campos do perfil e marca os vazios', () => {
+    const t = montarInstrucao(perfil)
+    expect(t).toContain('Nome: Ana')
+    expect(t).toContain('Empresa: não informado')
+    expect(t).not.toContain('{remetente_')
+  })
+  it('não manda a parte do arquivo que é nota para quem programa', () => {
+    expect(montarInstrucao(perfil)).not.toContain('Este arquivo é lido pelo servidor')
+  })
+})
+
+describe('analisarComIa', () => {
+  it('devolve o resultado quando o Gemini responde certo', async () => {
+    const f = (async () => respostaGemini(JSON.stringify(ia))) as typeof fetch
+    const r = await analisarComIa(entrada, perfil, { fetch: f, chave: 'k', modelo: 'm' })
+    expect(r).toEqual({ ok: true, ia })
+  })
+  it('limite do plano grátis (429) vira motivo limite', async () => {
+    const f = (async () => new Response('quota', { status: 429 })) as typeof fetch
+    expect(await analisarComIa(entrada, perfil, { fetch: f, chave: 'k', modelo: 'm' })).toEqual({ ok: false, motivo: 'limite' })
+  })
+  it('JSON inválido vira motivo erro', async () => {
+    const f = (async () => respostaGemini('isto não é json')) as typeof fetch
+    expect(await analisarComIa(entrada, perfil, { fetch: f, chave: 'k', modelo: 'm' })).toEqual({ ok: false, motivo: 'erro' })
+  })
+  it('sem chave configurada vira motivo erro sem chamar nada', async () => {
+    let chamou = false
+    const f = (async () => { chamou = true; return respostaGemini('{}') }) as typeof fetch
+    expect(await analisarComIa(entrada, perfil, { fetch: f, chave: '', modelo: 'm' })).toEqual({ ok: false, motivo: 'erro' })
+    expect(chamou).toBe(false)
+  })
+  it('manda a chave no cabeçalho e não na URL', async () => {
+    let url = ''
+    let cab: Headers | undefined
+    const f = (async (u: string, init?: RequestInit) => { url = String(u); cab = new Headers(init?.headers); return respostaGemini(JSON.stringify(ia)) }) as typeof fetch
+    await analisarComIa(entrada, perfil, { fetch: f, chave: 'segredo123', modelo: 'm' })
+    expect(url).not.toContain('segredo123')
+    expect(cab?.get('x-goog-api-key')).toBe('segredo123')
+  })
+})
+
+describe('descartarInventado', () => {
+  it('descarta telefone que não está no material', () => {
+    const r = descartarInventado({ ...ia, telefone_normalizado: '+5515911112222' }, 'tel (15) 99876-5432')
+    expect(r.telefone_normalizado).toBeNull()
+  })
+  it('mantém telefone que está no material', () => {
+    expect(descartarInventado(ia, 'tel (15) 99876-5432 @padariareal').telefone_normalizado).toBe('+5515998765432')
+  })
+  it('descarta Instagram que não está no material', () => {
+    expect(descartarInventado(ia, 'nada aqui').instagram_normalizado).toBeNull()
+  })
+})
+
+describe('analisarComIa com Gemini sobrecarregado', () => {
+  it('tenta o modelo reserva quando o principal responde 503', async () => {
+    const modelos: string[] = []
+    const f = (async (u: string) => {
+      modelos.push(String(u).match(/models\/([^:]+)/)![1])
+      return modelos.length === 1 ? new Response('busy', { status: 503 }) : respostaGemini(JSON.stringify(ia))
+    }) as typeof fetch
+    const r = await analisarComIa(entrada, perfil, { fetch: f, chave: 'k', modelo: 'principal', modeloReserva: 'reserva' })
+    expect(r.ok).toBe(true)
+    expect(modelos).toEqual(['principal', 'reserva'])
+  })
+})
