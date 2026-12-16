@@ -114,6 +114,25 @@ describe('FonteOpenStreetMap', () => {
     expect(mercado).toHaveLength(3)
   })
 
+  it('descarta empresa cujo endereço é de outra cidade (a área da cidade é um retângulo)', async () => {
+    const vizinhas = {
+      elements: [
+        elemento(1, { name: 'Padaria Centro', 'addr:city': 'Votorantim' }),
+        elemento(2, { name: 'Padaria Campolim', 'addr:city': 'Sorocaba', 'addr:suburb': 'Parque Campolim' }),
+        elemento(3, { name: 'Padaria Sem Cidade' }),
+        elemento(4, { name: 'Padaria Com Estado', 'addr:city': 'VOTORANTIM - SP' }),
+      ],
+    }
+    const r = await montar({ overpass: Response.json(vizinhas) }).fonte.buscar('Votorantim, SP', 'Padaria', 10)
+    expect(r.map((e) => e.nome)).toEqual(['Padaria Centro', 'Padaria Sem Cidade', 'Padaria Com Estado'])
+  })
+
+  it('cidade com hífen no nome continua funcionando', async () => {
+    const r = await montar({ overpass: Response.json({ elements: [elemento(1, { name: 'Padaria Embu', 'addr:city': 'Embu-Guaçu' })] }) })
+      .fonte.buscar('Embu-Guaçu', 'Padaria', 10)
+    expect(r).toHaveLength(1)
+  })
+
   it('resultado guardado com o filtro antigo não é usado (chave do cache mudou)', async () => {
     const { fonte, cache } = montar({})
     await fonte.buscar('Sorocaba', 'Padaria', 10)

@@ -42,6 +42,18 @@ export function chaveBusca(cidade: string, nicho: string) {
   return `v2|${normalizarTexto(cidade)}|${normalizarTexto(nicho)}`
 }
 
+// Só o nome da cidade: tira ", SP", " - SP" ou "/SP" do fim. O hífen sem espaço fica (Embu-Guaçu).
+function soACidade(texto: string) {
+  return normalizarTexto(texto.split(/,| - |\//)[0])
+}
+
+// A área da cidade é um retângulo e pega pedaços das cidades vizinhas.
+// Endereço sem cidade fica; endereço de outra cidade sai.
+function mesmaCidade(cidadeDoEndereco: string | undefined, cidadeBuscada: string) {
+  if (!cidadeDoEndereco?.trim()) return true
+  return soACidade(cidadeDoEndereco) === soACidade(cidadeBuscada)
+}
+
 type ElementoOsm = {
   type: 'node' | 'way' | 'relation'
   id: number
@@ -84,7 +96,8 @@ export class FonteOpenStreetMap implements FonteDeEmpresas {
     const bbox = await this.caixaDaCidade(cidade)
     const elementos = await this.consultarOverpass(nicho, bbox, qtd)
     const aceitaMercado = nichoAceitaSupermercado(nicho)
-    const doNicho = aceitaMercado ? elementos : elementos.filter((e) => !pareceSupermercado(e.tags ?? {}))
+    const daCidade = elementos.filter((e) => mesmaCidade(e.tags?.['addr:city'], cidade))
+    const doNicho = aceitaMercado ? daCidade : daCidade.filter((e) => !pareceSupermercado(e.tags ?? {}))
     const empresas = this.montarEmpresas(doNicho)
     await this.deps.cache.gravarBusca(chave, empresas)
     return empresas.slice(0, qtd)
