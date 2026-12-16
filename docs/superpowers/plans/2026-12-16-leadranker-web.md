@@ -21,6 +21,7 @@
 - A IA nunca cria lead nem dado de contato (§6.4).
 - Commits e branches não mencionam IA e não levam `Co-Authored-By`. Autor: o já configurado no repositório.
 - Texto de tela e README: português simples, sem marketing. README em primeira pessoa. Nada de landing page, planos ou logo de produto.
+- A coleção do Postman exportada para o repositório nunca leva token nem chave `lr_`: esses ficam num ambiente do Postman ("LeadRanker local"), que não é exportado.
 - Erros da API sempre em `{ "erro": { "codigo", "mensagem", "campos"? } }`, com a mensagem em português.
 - Nomes vindos do spec, usados exatamente assim: etapas `novo|contatado|respondeu|fechou|perdido`; classificações `quente|bom|medio|frio`; status de envio `pendente|enviado|erro_aguardando|erro_definitivo|desistiu`; modos do CRM de teste `aceitar|erro_500|recusar_422|lento|instavel|assinatura_401`.
 
@@ -44,8 +45,8 @@ Aula 0 → T1 → T2 → T3 → T4 → T5 → T6 → T7 → Aula 1 → Aula 2 �
 
 **Files:** Create: `docs/aulas/00-preparar.md`
 
-- [ ] **Step 1:** O Claude instala pelo `winget` (a pedido do Mario): `OpenJS.NodeJS.LTS`, `Google.AntigravityIDE` (o editor escolhido pelo Mario) e `Bruno.Bruno` (cliente HTTP, que é grátis e salva as chamadas em arquivo dentro do repositório). Depois escreve `docs/aulas/00-preparar.md` explicando o que é cada um e por que precisa.
-- [ ] **Step 2:** Verificação, num terminal novo: `node -v` mostra a LTS instalada e `npm -v` mostra um número. O Antigravity abre a pasta do LeadRanker, e o Bruno abre.
+- [ ] **Step 1:** O Claude instala pelo `winget` (a pedido do Mario): `OpenJS.NodeJS.LTS`, `Google.AntigravityIDE` (o editor escolhido pelo Mario) e `Postman.Postman` (cliente HTTP; é o que a SprintHub usa). O Mario cria a conta grátis do Postman ele mesmo. Depois escreve `docs/aulas/00-preparar.md` explicando o que é cada um e por que precisa.
+- [ ] **Step 2:** Verificação, num terminal novo: `node -v` mostra a LTS instalada e `npm -v` mostra um número. O Antigravity abre a pasta do LeadRanker, e o Postman abre com a conta do Mario. Criar a coleção "LeadRanker" com a variável `base_url`, que começa como `http://localhost:5173` e passa para a URL da Vercel na Aula 11. A coleção é exportada para `postman/LeadRanker.postman_collection.json` ao fim de cada aula.
 - [ ] **Step 3:** O Mario cria a conta grátis no Supabase (se ainda não tiver) e confirma que já tem login na Vercel com o GitHub.
 
 ---
@@ -243,25 +244,25 @@ expect(calcularNota(C)).toMatchObject({ nota: 14, partes: { contato: 10, presenc
 
 ### Aula 1: Primeira rota, `GET /api/saude` — AULA
 
-**Files:** Create: `server/rotas/saude.ts`, `tests/rotas/saude.test.ts` (o teste é do Claude), `docs/aulas/01-primeira-rota.md`, `bruno/saude.bru`
+**Files:** Create: `server/rotas/saude.ts`, `tests/rotas/saude.test.ts` (o teste é do Claude), `docs/aulas/01-primeira-rota.md`
 
 **Interfaces:** Produces: `rotasSaude: Hono<Ambiente>`, montada em `app.route('/saude', rotasSaude)`. Sem login. Responde `200 { "ok": true, "versao": "2.0.0", "hora": <ISO> }`.
 
 - [ ] **Step 1:** O Claude escreve o teste (status 200, `ok: true`, `hora` como data válida) e a aula. O teste falha.
-- [ ] **Step 2:** O Mario cria a rota guiado. O teste passa, abre `/api/saude` no navegador e faz a mesma chamada no Bruno.
-- [ ] **Step 3:** Quebrar: trocar para `c.json(..., 500)`, ver o teste e o Bruno, e desfazer. Explicar: método, URL, status, cabeçalho `content-type` e corpo.
+- [ ] **Step 2:** O Mario cria a rota guiado. O teste passa, abre `/api/saude` no navegador e faz a mesma chamada no Postman.
+- [ ] **Step 3:** Quebrar: trocar para `c.json(..., 500)`, ver o teste e o Postman, e desfazer. Explicar: método, URL, status, cabeçalho `content-type` e corpo.
 - [ ] **Step 4:** Commit do Mario: "Rota de saúde da API".
 
 ### Aula 2: `GET /api/leads` e `GET /api/leads/:id` — AULA
 
-**Files:** Create: `server/rotas/leads.ts`, `tests/rotas/leads-listar.test.ts`, `docs/aulas/02-listar-leads.md`, `bruno/leads-listar.bru`
+**Files:** Create: `server/rotas/leads.ts`, `tests/rotas/leads-listar.test.ts`, `docs/aulas/02-listar-leads.md`
 
 **Interfaces:**
 - Consumes: `autenticar`, `daConta`, `responderErro`
 - Produces: `rotasLeads: Hono<Ambiente>` em `/leads`. Filtros zod: `etapa`, `classificacao`, `nota_min` (0–100), `enviado` (`sim|nao`), `pagina` (≥1, 50 por página). Resposta `{ leads: Lead[], pagina, total }`, ordenada por `nota desc`. `:id` inexistente → 404 `lead_nao_encontrado`, "Não achei esse lead."
 
 - [ ] **Step 1:** O Claude escreve os testes (com `daConta` falso): sem token → 401; `nota_min=abc` → 400 com `campos.nota_min`; filtro aplicado; 404. Coloca 5 leads de exemplo no banco do Mario.
-- [ ] **Step 2:** O Mario implementa guiado. Testa no Bruno com o token copiado da sessão (a aula explica como pegar).
+- [ ] **Step 2:** O Mario implementa guiado. Testa no Postman com o token copiado da sessão (a aula explica como pegar).
 - [ ] **Step 3:** Quebrar: tirar o token (401), mandar `nota_min=abc` (400) e pedir um id aleatório (404). Explicar a diferença entre 400, 401 e 404 como para um cliente.
 - [ ] **Step 4:** Commit do Mario.
 
@@ -344,7 +345,7 @@ expect(calcularNota(C)).toMatchObject({ nota: 14, partes: { contato: 10, presenc
 
 **Interfaces:** Produces: corpo zod `.strict()` com os campos da §7.2. `etapa` só aceita os 5 valores. Ao entrar em `contatado` ou `respondeu` sem `ultimo_contato_em`, ele é preenchido com agora. Campos de contato editados entram em `editados` e a confiança é recalculada com `avaliarConfianca`. Telefone editado passa por `normalizarTelefone`; se ficar inválido → 400 `campos.telefone` "Telefone precisa ter DDD, ex.: (15) 99876-5432.". Campo desconhecido → 400.
 - [ ] **Step 1:** O Claude escreve os testes de cada regra acima, mais o 404.
-- [ ] **Step 2:** O Mario implementa guiado e testa no Bruno. A tela de Leads passa a usar a rota.
+- [ ] **Step 2:** O Mario implementa guiado e testa no Postman. A tela de Leads passa a usar a rota.
 - [ ] **Step 3:** Quebrar: `etapa: "ganhou"` (400 com o campo); `{ "cor": "azul" }` (400); explicar por que o `.strict()` existe.
 - [ ] **Step 4:** Commit do Mario.
 
@@ -396,7 +397,7 @@ expect(calcularNota(C)).toMatchObject({ nota: 14, partes: { contato: 10, presenc
 **Interfaces:** Produces: o CRM de teste procura `Idempotency-Key` entre os recebidos **aceitos** (`status_respondido` 2xx) da conta. Se achar, grava com `repetido: true` e responde 200 `{recebido:true, repetido:true}` sem processar de novo. As tentativas que antes tinham recebido 422 ou 500 não contam (§7.3).
 - [ ] **Step 1:** O Claude escreve os testes: a mesma chave duas vezes depois de um 200 → a segunda vem como `repetido: true`; a mesma chave depois de um 422 → processa normalmente.
 - [ ] **Step 2:** O Mario implementa guiado.
-- [ ] **Step 3:** Quebrar: reenviar no Bruno o mesmo corpo, com os mesmos cabeçalhos, três vezes, e ver só um lead "criado" no CRM de teste. Explicar o que aconteceria num CRM sem isso (lead duplicado no funil do vendedor).
+- [ ] **Step 3:** Quebrar: reenviar no Postman o mesmo corpo, com os mesmos cabeçalhos, três vezes, e ver só um lead "criado" no CRM de teste. Explicar o que aconteceria num CRM sem isso (lead duplicado no funil do vendedor).
 - [ ] **Step 4:** Commit do Mario.
 
 ### Aula 9: Erros e novas tentativas — AULA
@@ -425,7 +426,7 @@ expect(calcularNota(C)).toMatchObject({ nota: 14, partes: { contato: 10, presenc
   - `POST /api/interno/processar-envios`: exige `Authorization: Bearer ${INTERNO_SECRET}`, senão 401. Chama a função com limite 20 e roda `entregar` para cada um. Responde `{ processados }`.
   - pg_cron a cada minuto: `net.http_post` para `<URL da Vercel>/api/interno/processar-envios`, com o segredo guardado no Vault do Supabase
 - [ ] **Step 1:** O Claude escreve os testes: sem segredo → 401; com segredo → chama a função e o `entregar`.
-- [ ] **Step 2:** O Mario implementa guiado. Antes do deploy, a aula testa chamando a rota pelo Bruno, simulando o agendador.
+- [ ] **Step 2:** O Mario implementa guiado. Antes do deploy, a aula testa chamando a rota pelo Postman, simulando o agendador.
 - [ ] **Step 3:** Review Focus 5: abrir duas abas do SQL do Supabase e rodar `select * from pegar_envios_vencidos(20)` dentro de `begin;` nas duas. A segunda não pode trazer os mesmos ids. Explicar `skip locked`.
 - [ ] **Step 4:** Commit do Mario. O agendador só é ligado de verdade na Aula 11, quando já existe a URL de produção.
 
