@@ -4,7 +4,7 @@ Eu tenho a PachBann e preciso achar empresas da minha região que valem uma mens
 
 O LeadRanker começou como um app desktop em Python. Esta é a versão web. Ela faz a mesma busca e acrescenta o que faltava: mandar os leads para um CRM e mostrar o que aconteceu quando o envio não chega.
 
-Tem uma demonstração aberta, com empresas inventadas, para quem quiser testar sem criar conta.
+Está no ar em https://leadranker.pachbann.com.br. Tem uma demonstração aberta, com empresas inventadas, para quem quiser testar sem criar conta.
 
 ## O que ele faz
 

@@ -8,7 +8,7 @@ select cron.schedule(
   '* * * * *',
   $$
   select net.http_post(
-    url := 'https://leadranker.vercel.app/api/interno/processar-envios',
+    url := 'https://leadranker.pachbann.com.br/api/interno/processar-envios',
     headers := jsonb_build_object(
       'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'interno_secret')
     ),
