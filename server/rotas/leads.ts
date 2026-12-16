@@ -2,25 +2,72 @@
 import { Hono, type MiddlewareHandler } from 'hono'
 import { z } from 'zod'
 import { autenticar as autenticarPadrao } from '../auth/autenticar'
+import { lerCorpoJson } from '../http/corpo'
 import { responderErro } from '../http/erro'
 import { validar } from '../http/validar'
 import { analisarLead, depsAnalisePadrao, perfilCompleto, type DepsAnalise } from '../leads/analisarLead'
-import { repositorioLeads, type RepositorioLeads } from '../leads/repositorio'
+import { repositorioLeads, type Lead, type RepositorioLeads } from '../leads/repositorio'
 import { mensagemLimite } from '../limites'
+import { avaliarConfianca } from '../qualidade/confianca'
+import { normalizarTelefone } from '../qualidade/telefone'
 import type { Ambiente } from '../tipos'
+import { depsEnviosPadrao, enviarLeads, type DepsEnvios } from './envios'
+
+const ETAPA = z.enum(['novo', 'contatado', 'respondeu', 'fechou', 'perdido'], { error: 'Use novo, contatado, respondeu, fechou ou perdido.' })
 
 const filtrosListagem = z.object({
-  etapa: z.enum(['novo', 'contatado', 'respondeu', 'fechou', 'perdido'], { error: 'Use novo, contatado, respondeu, fechou ou perdido.' }).optional(),
+  etapa: ETAPA.optional(),
   classificacao: z.enum(['quente', 'bom', 'medio', 'frio'], { error: 'Use quente, bom, medio ou frio.' }).optional(),
   nota_min: z.coerce.number({ error: 'Precisa ser um número de 0 a 100.' }).int('Precisa ser um número inteiro.').min(0, 'O mínimo é 0.').max(100, 'O máximo é 100.').optional(),
   enviado: z.enum(['sim', 'nao'], { error: 'Use sim ou nao.' }).optional(),
   pagina: z.coerce.number({ error: 'Precisa ser um número.' }).int('Precisa ser um número inteiro.').min(1, 'A primeira página é 1.').default(1),
 })
 
-export type DepsLeads = { autenticar: MiddlewareHandler<Ambiente>; repo: RepositorioLeads; analise?: DepsAnalise }
+const texto = (max: number) => z.string({ error: 'Precisa ser texto.' }).trim().max(max, `No máximo ${max} letras.`)
+
+// .strict(): campo que não existe na lista dá 400, em vez de ser ignorado sem aviso.
+// Sem isso, quem manda "telfone" (com erro de digitação) acharia que alterou o telefone.
+const edicaoLead = z.strictObject(
+  {
+    etapa: ETAPA.optional(),
+    ultimo_contato_em: z.iso
+      .datetime({ offset: true, error: 'Use data e hora no formato ISO, ex.: 2026-12-16T14:30:00-03:00.' })
+      .nullable()
+      .optional(),
+    mensagem: z.string({ error: 'Precisa ser texto.' }).max(2000, 'No máximo 2000 letras.').optional(),
+    nome: texto(120).min(1, 'O nome não pode ficar vazio.').optional(),
+    telefone: texto(40).nullable().optional(),
+    whatsapp: texto(40).nullable().optional(),
+    site: texto(300).optional(),
+    instagram: texto(100).optional(),
+    endereco: texto(200).optional(),
+  },
+  {
+    error: (p) => {
+      if (p.code === 'unrecognized_keys') return `Campo que não existe: ${p.keys.join(', ')}.`
+      if (p.code === 'invalid_type') return 'Mande um objeto JSON, ex.: {"etapa": "contatado"}.'
+      return undefined
+    },
+  },
+)
+
+const CAMPOS_CONTATO = ['telefone', 'whatsapp', 'site', 'instagram', 'endereco'] as const
+const SEM_DDD = {
+  telefone: 'Telefone precisa ter DDD, ex.: (15) 99876-5432.',
+  whatsapp: 'WhatsApp precisa ter DDD, ex.: (15) 99876-5432.',
+}
+
+export type DepsLeads = {
+  autenticar: MiddlewareHandler<Ambiente>
+  repo: RepositorioLeads
+  analise?: DepsAnalise
+  agora?: () => Date
+  envios?: DepsEnvios
+}
 
 export function criarRotasLeads(deps: DepsLeads = { autenticar: autenticarPadrao, repo: repositorioLeads }) {
   const analise = deps.analise ?? depsAnalisePadrao
+  const relogio = deps.agora ?? (() => new Date())
   const rotas = new Hono<Ambiente>()
   rotas.use('*', deps.autenticar)
 
@@ -36,6 +83,70 @@ export function criarRotasLeads(deps: DepsLeads = { autenticar: autenticarPadrao
     const lead = await deps.repo.pegar(c.get('ownerId'), c.req.param('id'))
     if (!lead) return responderErro(c, 404, 'lead_nao_encontrado', 'Não achei esse lead.')
     return c.json({ lead })
+  })
+
+  rotas.post('/enviar', (c) => enviarLeads(c, deps.envios ?? depsEnviosPadrao))
+
+  // PATCH: muda só os campos que vierem. Dado de contato corrigido à mão passa a valer como "editado por você".
+  rotas.patch('/:id', async (c) => {
+    const corpo = await lerCorpoJson(c)
+    if (!corpo.ok) return corpo.resposta
+    const v = validar(c, edicaoLead, corpo.dados)
+    if (!v.ok) return v.resposta
+    const dados = v.dados
+    if (Object.keys(dados).length === 0) {
+      return responderErro(c, 400, 'dados_invalidos', 'Mande pelo menos um campo para alterar.')
+    }
+
+    const ownerId = c.get('ownerId')
+    const id = c.req.param('id')
+    const lead = await deps.repo.pegar(ownerId, id)
+    if (!lead) return responderErro(c, 404, 'lead_nao_encontrado', 'Não achei esse lead.')
+
+    const agora = relogio()
+    const valores: Lead = { ...dados, atualizado_em: agora.toISOString() }
+
+    for (const campo of ['telefone', 'whatsapp'] as const) {
+      const bruto = dados[campo]
+      if (bruto === undefined) continue
+      if (!bruto) {
+        valores[campo] = null
+        continue
+      }
+      const normalizado = normalizarTelefone(bruto)
+      if (!normalizado) return responderErro(c, 400, 'dados_invalidos', 'Confira os campos destacados.', { [campo]: SEM_DDD[campo] })
+      valores[campo] = normalizado
+    }
+
+    if ((dados.etapa === 'contatado' || dados.etapa === 'respondeu') && dados.ultimo_contato_em === undefined) {
+      valores.ultimo_contato_em = agora.toISOString()
+    }
+
+    const editadosAgora = CAMPOS_CONTATO.filter((campo) => dados[campo] !== undefined)
+    if (editadosAgora.length > 0) {
+      const anteriores = Array.isArray(lead.editados) ? (lead.editados as string[]) : []
+      const editados = [...new Set([...anteriores, ...editadosAgora])]
+      const final = { ...lead, ...valores }
+      const site = lead.site_analise as { telefonesSite?: string[]; whatsappSite?: string | null } | null
+      valores.editados = editados
+      valores.confianca = avaliarConfianca(
+        {
+          telefoneMapa: (final.telefone as string | null) ?? null,
+          telefonesSite: site?.telefonesSite ?? [],
+          whatsappSite: site?.whatsappSite ?? null,
+          editadoEm: (lead.osm_editado_em as string | null) ?? null,
+          site: String(final.site ?? ''),
+          endereco: String(final.endereco ?? ''),
+          instagram: String(final.instagram ?? ''),
+          editados,
+        },
+        agora,
+      )
+    }
+
+    const atualizado = await deps.repo.atualizar(ownerId, id, valores)
+    if (!atualizado) return responderErro(c, 404, 'lead_nao_encontrado', 'Não achei esse lead.')
+    return c.json({ lead: atualizado })
   })
 
   rotas.post('/:id/analisar', async (c) => {

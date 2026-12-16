@@ -25,6 +25,7 @@ export const bancoDemoPadrao: BancoDemo = {
     await inserir('integracoes', [d.integracao])
     await inserir('leads', d.leads)
     await inserir('envios', d.envios)
+    await inserir('envio_tentativas', d.tentativas)
     // O perfil vai por último: é ele que marca a demonstração como pronta.
     await inserir('perfis', [d.perfil])
   },

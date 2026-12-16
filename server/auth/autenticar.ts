@@ -10,7 +10,7 @@ type Usuario = { id: string; anonimo: boolean }
 
 export type DepsAutenticar = {
   obterUsuario: (token: string) => Promise<Usuario | null>
-  validarChave: (chave: string) => Promise<{ ownerId: string } | null>
+  validarChave: (chave: string) => Promise<{ ownerId: string; anonimo?: boolean } | null>
 }
 
 const padrao: DepsAutenticar = {
@@ -33,7 +33,8 @@ export function criarAutenticar(deps: DepsAutenticar = padrao) {
       const chave = await deps.validarChave(token)
       if (!chave) return naoAutenticado()
       c.set('ownerId', chave.ownerId)
-      c.set('anonimo', false)
+      // Chave criada na demonstração continua presa às regras da demonstração.
+      c.set('anonimo', chave.anonimo ?? false)
     } else {
       const usuario = await deps.obterUsuario(token)
       if (!usuario) return naoAutenticado()

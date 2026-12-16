@@ -10,6 +10,7 @@ export type DadosDemo = {
   leads: LeadDemo[]
   integracao: { webhook_url: string; segredo: string }
   envios: EnvioDemo[]
+  tentativas: Record<string, unknown>[]
 }
 
 // nome, tipo de negócio, nota, site, instagram, endereço, etapa
@@ -100,15 +101,36 @@ export function dadosDaDemo(ownerId: string, origem: string, agora: Date): Dados
     entregue_em: status === 'enviado' ? quando(minutosAtras) : null,
   })
 
+  const envios = [
+    envio(leads[0], 'enviado', 200, null, 180),
+    envio(leads[1], 'enviado', 200, null, 120),
+    envio(leads[2], 'erro_aguardando', 500, 'Erro do lado do CRM (código 500).', 30),
+    envio(leads[5], 'erro_definitivo', 422, 'O CRM recusou os dados: telefone sem DDD.', 20),
+  ]
+  const respostas: Record<number, string> = { 200: '{"recebido":true}', 500: '{"erro":"erro interno (modo de teste)"}', 422: '{"erro":"telefone sem DDD"}' }
+  const tentativas = envios.map((e) => ({
+    envio_id: e.id,
+    numero: 1,
+    iniciado_em: e.criado_em,
+    payload: e.payload,
+    cabecalhos: {
+      'Content-Type': 'application/json',
+      'X-LeadRanker-Evento': 'lead.enviado',
+      'X-LeadRanker-Timestamp': String(Math.floor(new Date(String(e.criado_em)).getTime() / 1000)),
+      'X-LeadRanker-Assinatura': 'sha256=3f9a2…',
+      'Idempotency-Key': e.id,
+    },
+    duracao_ms: 180,
+    status_http: e.ultimo_status_http,
+    resposta_trecho: respostas[Number(e.ultimo_status_http)],
+    erro_codigo: null,
+  }))
+
   return {
     perfil: { nome: 'Bia', empresa: 'Bia Sites', oferta: 'sites para comércio local', cidade: 'Sorocaba', exemplos_texto: '' },
     leads,
     integracao: { webhook_url: `${origem}/api/crm-teste/${ownerId}/webhook`, segredo: randomBytes(32).toString('hex') },
-    envios: [
-      envio(leads[0], 'enviado', 200, null, 180),
-      envio(leads[1], 'enviado', 200, null, 120),
-      envio(leads[2], 'erro_aguardando', 500, 'O CRM respondeu 500 (erro do lado dele). Vou tentar de novo.', 30),
-      envio(leads[5], 'erro_definitivo', 422, 'O CRM recusou o lead: telefone sem DDD.', 20),
-    ],
+    envios,
+    tentativas,
   }
 }
