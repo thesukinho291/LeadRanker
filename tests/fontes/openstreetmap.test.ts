@@ -72,6 +72,40 @@ describe('FonteOpenStreetMap', () => {
     await expect(fonte.buscar('Sorocaba', 'Padaria', 10)).rejects.toBeInstanceOf(MapaIndisponivel)
   })
 
+  it('servidor principal do Overpass fora do ar: tenta o próximo e devolve as empresas', async () => {
+    const urls: string[] = []
+    const f = (async (url: string) => {
+      urls.push(String(url))
+      if (String(url).includes('nominatim')) return Response.json(nominatimSorocaba)
+      if (String(url).includes('overpass-api.de')) return new Response('busy', { status: 504 })
+      return Response.json(overpass)
+    }) as typeof fetch
+    const fonte = new FonteOpenStreetMap({ fetch: f, cache: cacheVazio(), esperar: async () => {}, agora: () => 0 })
+    const empresas = await fonte.buscar('Sorocaba', 'Padaria', 10)
+    expect(empresas.length).toBeGreaterThan(0)
+    expect(urls.filter((u) => !u.includes('nominatim'))).toHaveLength(2)
+  })
+
+  it('servidor que não responde é abandonado (cada tentativa tem tempo limite)', async () => {
+    const sinais: Array<AbortSignal | null | undefined> = []
+    const f = (async (url: string, init?: RequestInit) => {
+      if (String(url).includes('nominatim')) return Response.json(nominatimSorocaba)
+      sinais.push(init?.signal)
+      return Response.json(overpass)
+    }) as typeof fetch
+    const fonte = new FonteOpenStreetMap({ fetch: f, cache: cacheVazio(), esperar: async () => {}, agora: () => 0 })
+    await fonte.buscar('Sorocaba', 'Padaria', 10)
+    expect(sinais[0]).toBeInstanceOf(AbortSignal)
+  })
+
+  it('todos os servidores do Overpass falhando: MapaIndisponivel com o motivo de cada um', async () => {
+    const { fonte, chamadas } = montar({ overpass: new Response('busy', { status: 429 }) })
+    const erro = await fonte.buscar('Sorocaba', 'Padaria', 10).catch((e) => e)
+    expect(erro).toBeInstanceOf(MapaIndisponivel)
+    expect(String(erro.message)).toContain('429')
+    expect(chamadas.filter((c) => !c.url.includes('nominatim')).length).toBe(3)
+  })
+
   it('mesmo nome 3 vezes na busca vira rede', async () => {
     const { fonte } = montar({})
     const r = await fonte.buscar('Sorocaba', 'Padaria', 10)

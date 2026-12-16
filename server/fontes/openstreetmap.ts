@@ -26,7 +26,14 @@ type Deps = {
 
 export const USER_AGENT = 'LeadRanker/2.0 (+https://github.com/thesukinho291/LeadRanker)'
 const NOMINATIM = 'https://nominatim.openstreetmap.org/search'
-const OVERPASS = 'https://overpass-api.de/api/interpreter'
+// O Overpass tem vários servidores públicos. Se o principal estiver lento ou fora do ar, tenta o próximo.
+// 3 tentativas de até 15 s cabem nos 60 s da função na Vercel.
+const SERVIDORES_OVERPASS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+]
+const TEMPO_POR_SERVIDOR_MS = 15_000
 const VALIDADE_CACHE_MS = 7 * 24 * 3600 * 1000
 const INTERVALO_NOMINATIM_MS = 1000
 
@@ -110,19 +117,29 @@ export class FonteOpenStreetMap implements FonteDeEmpresas {
     const area = `(${s},${o},${n},${l})`
     const blocos = filtrosPorNicho(nicho).flatMap((f) => [`node${f}${area};`, `way${f}${area};`, `relation${f}${area};`])
     const consulta = `[out:json][timeout:25];\n(\n  ${blocos.join(' ')}\n);\nout meta center ${Math.max(qtd * 5, 40)};`
-    try {
-      const r = await this.deps.fetch(OVERPASS, {
-        method: 'POST',
-        headers: { 'User-Agent': USER_AGENT, 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: `data=${encodeURIComponent(consulta)}`,
-      })
-      if (!r.ok) throw new MapaIndisponivel(`Overpass ${r.status}`)
-      const dados = (await r.json()) as { elements?: ElementoOsm[] }
-      return dados.elements ?? []
-    } catch (erro) {
-      if (erro instanceof MapaIndisponivel) throw erro
-      throw new MapaIndisponivel(String(erro))
+    const motivos: string[] = []
+    for (const servidor of SERVIDORES_OVERPASS) {
+      const nome = new URL(servidor).host
+      try {
+        const r = await this.deps.fetch(servidor, {
+          method: 'POST',
+          headers: { 'User-Agent': USER_AGENT, 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: `data=${encodeURIComponent(consulta)}`,
+          signal: AbortSignal.timeout(TEMPO_POR_SERVIDOR_MS),
+        })
+        if (!r.ok) {
+          motivos.push(`${nome} respondeu ${r.status}`)
+          continue
+        }
+        const dados = (await r.json()) as { elements?: ElementoOsm[] }
+        return dados.elements ?? []
+      } catch (erro) {
+        motivos.push(`${nome}: ${erro instanceof Error ? erro.name : String(erro)}`)
+      }
     }
+    // Fica no log da Vercel, para saber depois por que a busca falhou.
+    console.warn('Overpass indisponível:', motivos.join('; '))
+    throw new MapaIndisponivel(motivos.join('; '))
   }
 
   private montarEmpresas(elementos: ElementoOsm[]): EmpresaBruta[] {
