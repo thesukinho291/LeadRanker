@@ -17,6 +17,7 @@ export interface Lead {
   motivos: string[]
   mensagem: string
   etapa: Etapa
+  ultimo_contato_em: string | null
   rede: boolean
   motivo_rede: string
   duplicado_de: string | null

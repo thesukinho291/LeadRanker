@@ -17,12 +17,29 @@ export function Selo({ classificacao }: { classificacao: Classificacao }) {
   )
 }
 
-export function ListaLeads({ leads, aoAtualizar }: { leads: Lead[]; aoAtualizar: (lead: Lead) => void }) {
+type PropsLista = {
+  leads: Lead[]
+  aoAtualizar: (lead: Lead) => void
+  selecionados?: Set<string>
+  aoMarcar?: (id: string) => void
+}
+
+export function ListaLeads({ leads, aoAtualizar, selecionados, aoMarcar }: PropsLista) {
   const [aberto, setAberto] = useState<string | null>(null)
   return (
     <ul className="divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white">
       {leads.map((l) => (
         <li key={l.id}>
+          <div className="flex items-center">
+          {aoMarcar && (
+            <input
+              type="checkbox"
+              aria-label={`Marcar ${l.nome}`}
+              checked={selecionados?.has(l.id) ?? false}
+              onChange={() => aoMarcar(l.id)}
+              className="ml-4"
+            />
+          )}
           <button
             onClick={() => setAberto(aberto === l.id ? null : l.id)}
             className="flex w-full items-center gap-4 px-4 py-3 text-left hover:bg-stone-50"
@@ -37,6 +54,7 @@ export function ListaLeads({ leads, aoAtualizar }: { leads: Lead[]; aoAtualizar:
             </span>
             <span className="text-xs text-stone-500">{NOME_ETAPA[l.etapa]}</span>
           </button>
+          </div>
           {aberto === l.id && <Detalhes lead={l} aoAtualizar={aoAtualizar} />}
         </li>
       ))}
@@ -89,10 +107,32 @@ function Detalhes({ lead, aoAtualizar }: { lead: Lead; aoAtualizar: (lead: Lead)
     setTimeout(() => setCopiada(false), 2000)
   }
 
+  async function mudarEtapa(etapa: string) {
+    setErro(null)
+    try {
+      aoAtualizar((await api<{ lead: Lead }>('PATCH', `/leads/${lead.id}`, { etapa })).lead)
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e : new ErroApi(0, 'rede', 'Não consegui falar com a API.'))
+    }
+  }
+
   const numero = (lead.whatsapp || lead.telefone || '').replace(/\D/g, '')
 
   return (
     <div className="space-y-4 border-t border-stone-100 bg-stone-50 px-4 py-4 text-sm">
+      <label className="flex items-center gap-2">
+        Etapa
+        <select value={lead.etapa} onChange={(e) => mudarEtapa(e.target.value)} className="rounded-md border border-stone-300 bg-white px-2 py-1">
+          {Object.entries(NOME_ETAPA).map(([v, n]) => (
+            <option key={v} value={v}>
+              {n}
+            </option>
+          ))}
+        </select>
+        {lead.ultimo_contato_em && (
+          <span className="text-xs text-stone-500">último contato {new Date(lead.ultimo_contato_em).toLocaleDateString('pt-BR')}</span>
+        )}
+      </label>
       <dl className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
         <Campo nome="Telefone" valor={lead.telefone} />
         <Campo nome="WhatsApp" valor={lead.whatsapp} />

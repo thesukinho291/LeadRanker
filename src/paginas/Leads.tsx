@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { ListaLeads } from '../componentes/ListaLeads'
-import { api } from '../lib/api'
+import { api, ErroApi } from '../lib/api'
 import { NOME_CLASSIFICACAO, NOME_ETAPA, type Lead } from '../lib/leads'
 
 const POR_PAGINA = 50
@@ -40,6 +40,41 @@ export function Leads() {
 
   function atualizar(lead: Lead) {
     setDados((d) => d && { ...d, leads: d.leads.map((l) => (l.id === lead.id ? lead : l)) })
+  }
+
+  const [selecionados, setSelecionados] = useState<Set<string>>(new Set())
+  const [enviando, setEnviando] = useState(false)
+  const [resultado, setResultado] = useState('')
+
+  function marcar(id: string) {
+    setSelecionados((s) => {
+      const novo = new Set(s)
+      if (novo.has(id)) novo.delete(id)
+      else novo.add(id)
+      return novo
+    })
+  }
+
+  async function enviar(forcar = false) {
+    setEnviando(true)
+    setResultado('')
+    type Resposta = { criados: Array<{ status: string }>; ignorados: Array<{ motivo: string }> }
+    try {
+      const r = await api<Resposta>('POST', '/leads/enviar', { lead_ids: [...selecionados], forcar })
+      const ok = r.criados.filter((c) => c.status === 'enviado').length
+      const comErro = r.criados.length - ok
+      const ja = r.ignorados.filter((i) => i.motivo === 'ja_enviado').length
+      setResultado(
+        [ok && `${ok} entregue(s)`, comErro && `${comErro} com erro (veja em Integração)`, ja && `${ja} já tinha(m) sido enviado(s)`]
+          .filter(Boolean)
+          .join(', ') + '.',
+      )
+      setSelecionados(new Set())
+    } catch (e) {
+      setResultado(e instanceof ErroApi && e.codigo === 'ja_enviado' ? 'Esses leads já foram enviados. Use "Enviar de novo" se quiser mandar outra vez.' : (e as Error).message)
+    } finally {
+      setEnviando(false)
+    }
   }
 
   const paginas = dados ? Math.max(1, Math.ceil(dados.total / POR_PAGINA)) : 1
@@ -84,8 +119,26 @@ export function Leads() {
       )}
       {dados && dados.total > 0 && (
         <div className="mt-4 space-y-3">
-          <p className="text-sm text-stone-600">{dados.total === 1 ? '1 lead' : `${dados.total} leads`}</p>
-          <ListaLeads leads={dados.leads} aoAtualizar={atualizar} />
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <span className="text-stone-600">{dados.total === 1 ? '1 lead' : `${dados.total} leads`}</span>
+            {selecionados.size > 0 && (
+              <>
+                <button
+                  onClick={() => enviar()}
+                  disabled={enviando || selecionados.size > 10}
+                  className="rounded-md bg-stone-900 px-3 py-1.5 text-white hover:bg-stone-700 disabled:opacity-50"
+                >
+                  {enviando ? 'Enviando…' : `Enviar ${selecionados.size} para o CRM`}
+                </button>
+                <button onClick={() => enviar(true)} disabled={enviando || selecionados.size > 10} className="underline disabled:opacity-50">
+                  Enviar de novo
+                </button>
+                {selecionados.size > 10 && <span className="text-red-700">No máximo 10 por vez.</span>}
+              </>
+            )}
+            {resultado && <span className="text-stone-700">{resultado}</span>}
+          </div>
+          <ListaLeads leads={dados.leads} aoAtualizar={atualizar} selecionados={selecionados} aoMarcar={marcar} />
           {paginas > 1 && (
             <div className="flex items-center gap-3 text-sm">
               <button disabled={pagina === 1} onClick={() => setPagina(pagina - 1)} className="underline disabled:opacity-40">

@@ -6,16 +6,10 @@ import { useSessao } from './lib/sessao'
 import { Buscar } from './paginas/Buscar'
 import { Entrar } from './paginas/Entrar'
 import { Leads } from './paginas/Leads'
+import { Integracao } from './paginas/Integracao'
+import { CrmTeste } from './paginas/CrmTeste'
+import { Api } from './paginas/Api'
 import { MeuPerfil } from './paginas/MeuPerfil'
-
-function EmBreve({ nome }: { nome: string }) {
-  return (
-    <div>
-      <h1 className="text-lg font-semibold">{nome}</h1>
-      <p className="mt-1 text-sm text-stone-600">Esta tela ainda está sendo feita. A rota da API já funciona pelo Postman.</p>
-    </div>
-  )
-}
 
 export function App() {
   const sessao = useSessao()
@@ -48,9 +42,9 @@ export function App() {
           <Route path="/" element={<Navigate to="/leads" replace />} />
           <Route path="/buscar" element={<Buscar />} />
           <Route path="/leads" element={<Leads />} />
-          <Route path="/integracao" element={<EmBreve nome="Integração" />} />
-          <Route path="/crm-teste" element={<EmBreve nome="CRM de teste" />} />
-          <Route path="/api" element={<EmBreve nome="API" />} />
+          <Route path="/integracao" element={<Integracao />} />
+          <Route path="/crm-teste" element={<CrmTeste />} />
+          <Route path="/api" element={<Api />} />
           <Route path="/perfil" element={<MeuPerfil />} />
           <Route path="*" element={<Navigate to="/leads" replace />} />
         </Routes>
