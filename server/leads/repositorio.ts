@@ -1,0 +1,61 @@
+// Leitura de leads no banco. As rotas falam com este repositório, e não com o Supabase direto,
+// para que os testes possam trocar o banco por um falso.
+import { daConta } from '../db/daConta'
+
+export const POR_PAGINA = 50
+
+export type FiltrosLeads = {
+  etapa?: 'novo' | 'contatado' | 'respondeu' | 'fechou' | 'perdido'
+  classificacao?: 'quente' | 'bom' | 'medio' | 'frio'
+  nota_min?: number
+  enviado?: 'sim' | 'nao'
+  pagina: number
+}
+
+export type Lead = Record<string, unknown>
+
+export type RepositorioLeads = {
+  listar(ownerId: string, filtros: FiltrosLeads): Promise<{ leads: Lead[]; total: number }>
+  pegar(ownerId: string, id: string): Promise<Lead | null>
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function semDono({ owner_id: _o, ...resto }: Lead): Lead {
+  return resto
+}
+
+export const repositorioLeads: RepositorioLeads = {
+  async listar(ownerId, f) {
+    const conta = daConta(ownerId)
+    let consulta = conta.select('leads', '*', { count: 'exact' })
+    if (f.etapa) consulta = consulta.eq('etapa', f.etapa)
+    if (f.classificacao) consulta = consulta.eq('classificacao', f.classificacao)
+    if (f.nota_min !== undefined) consulta = consulta.gte('nota', f.nota_min)
+    if (f.enviado) {
+      const { data, error } = await conta.select('envios', 'lead_id').eq('status', 'enviado')
+      if (error) throw error
+      const ids = [...new Set((data as unknown as Array<{ lead_id: string }>).map((e) => e.lead_id))]
+      if (f.enviado === 'sim') {
+        if (ids.length === 0) return { leads: [], total: 0 }
+        consulta = consulta.in('id', ids)
+      } else if (ids.length > 0) {
+        consulta = consulta.not('id', 'in', `(${ids.join(',')})`)
+      }
+    }
+    const inicio = (f.pagina - 1) * POR_PAGINA
+    const { data, count, error } = await consulta
+      .order('nota', { ascending: false })
+      .order('criado_em', { ascending: true })
+      .range(inicio, inicio + POR_PAGINA - 1)
+    if (error) throw error
+    return { leads: (data as unknown as Lead[]).map(semDono), total: count ?? 0 }
+  },
+
+  async pegar(ownerId, id) {
+    if (!UUID.test(id)) return null
+    const { data, error } = await daConta(ownerId).select('leads').eq('id', id).maybeSingle()
+    if (error) throw error
+    return data ? semDono(data as unknown as Lead) : null
+  },
+}

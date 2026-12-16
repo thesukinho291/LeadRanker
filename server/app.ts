@@ -2,7 +2,13 @@ import { Hono } from 'hono'
 import { responderErro } from './http/erro'
 import type { Ambiente } from './tipos'
 
+import { rotasSaude } from './rotas/saude'
+import { rotasLeads } from './rotas/leads'
+
 export const app = new Hono<Ambiente>().basePath('/api')
+
+app.route('/saude', rotasSaude)
+app.route('/leads', rotasLeads)
 
 app.notFound((c) => responderErro(c, 404, 'rota_nao_encontrada', 'Essa rota não existe.'))
 
