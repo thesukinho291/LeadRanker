@@ -2,7 +2,7 @@
 // Se algo estiver errado, a rota responde 400 dizendo qual campo e por quê.
 import type { Context } from 'hono'
 import type { z } from 'zod'
-import { responderErro } from './erro'
+import { responderErro } from './erro.js'
 
 export type Validado<T> = { ok: true; dados: T } | { ok: false; resposta: Response }
 

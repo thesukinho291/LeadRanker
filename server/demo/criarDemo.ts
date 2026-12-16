@@ -1,7 +1,7 @@
 // Monta a conta de quem entrou na demonstração. Se a conta já tem perfil, não faz nada:
 // pode ser chamado a cada vez que a tela abre.
-import { daConta, type TabelaDaConta } from '../db/daConta'
-import { dadosDaDemo, type DadosDemo } from './dados'
+import { daConta, type TabelaDaConta } from '../db/daConta.js'
+import { dadosDaDemo, type DadosDemo } from './dados.js'
 
 export type { DadosDemo }
 

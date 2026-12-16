@@ -1,8 +1,8 @@
 // Chamada ao Gemini. A IA não busca leads nem cria dados de contato:
 // ela resume o site, diz se a empresa parece ativa, explica a nota e escreve a mensagem.
-import type { ResultadoNota } from '../nota/calcularNota'
-import { montarInstrucao, type Perfil } from './instrucao'
-import { descartarInventado, esquemaResultadoIa, type ResultadoIa } from './validar'
+import type { ResultadoNota } from '../nota/calcularNota.js'
+import { montarInstrucao, type Perfil } from './instrucao.js'
+import { descartarInventado, esquemaResultadoIa, type ResultadoIa } from './validar.js'
 
 export type EntradaIa = { lead: Record<string, unknown>; nota: ResultadoNota; textoSite: string }
 export type RespostaIa = { ok: true; ia: ResultadoIa } | { ok: false; motivo: 'limite' | 'erro' }

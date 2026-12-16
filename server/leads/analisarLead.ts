@@ -1,14 +1,14 @@
 // Análise de um lead: abre o site, recalcula a nota com o que achou e pede à IA o resumo e a mensagem.
 // Se a IA falhar, o lead ganha a mensagem padrão e a resposta avisa o motivo.
-import { analisarComIa as analisarComIaPadrao, type EntradaIa, type RespostaIa } from '../ia/gemini'
-import type { Perfil } from '../ia/instrucao'
-import { daConta } from '../db/daConta'
-import { usarLimite as usarLimitePadrao } from '../limites'
-import { calcularNota } from '../nota/calcularNota'
-import { mensagemPadrao } from '../nota/mensagemPadrao'
-import { avaliarConfianca } from '../qualidade/confianca'
-import { analisarSite as analisarSitePadrao, type AnaliseSite } from '../site/analisarSite'
-import type { Lead } from './repositorio'
+import { analisarComIa as analisarComIaPadrao, type EntradaIa, type RespostaIa } from '../ia/gemini.js'
+import type { Perfil } from '../ia/instrucao.js'
+import { daConta } from '../db/daConta.js'
+import { usarLimite as usarLimitePadrao } from '../limites.js'
+import { calcularNota } from '../nota/calcularNota.js'
+import { mensagemPadrao } from '../nota/mensagemPadrao.js'
+import { avaliarConfianca } from '../qualidade/confianca.js'
+import { analisarSite as analisarSitePadrao, type AnaliseSite } from '../site/analisarSite.js'
+import type { Lead } from './repositorio.js'
 
 export type DepsAnalise = {
   lerPerfil: (ownerId: string) => Promise<Perfil | null>

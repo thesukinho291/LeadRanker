@@ -2,7 +2,7 @@
 // Igual senha, a chave em si nunca fica guardada: só o hash SHA-256 dela. Quem chega com uma
 // chave tem o hash calculado de novo e comparado com o banco.
 import { createHash, randomBytes } from 'node:crypto'
-import { clienteServico } from '../db/servico'
+import { clienteServico } from '../db/servico.js'
 
 export function hashDaChave(chave: string): string {
   return createHash('sha256').update(chave).digest('hex')

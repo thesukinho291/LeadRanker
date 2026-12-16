@@ -1,8 +1,8 @@
 // Guarda no banco as cidades já achadas e as buscas já feitas no mapa.
 // Assim a mesma busca não bate de novo no OpenStreetMap por 7 dias (e serve de reserva se o mapa cair).
-import { clienteServico } from '../db/servico'
-import type { Bbox, CacheMapa } from './openstreetmap'
-import type { EmpresaBruta } from './tipos'
+import { clienteServico } from '../db/servico.js'
+import type { Bbox, CacheMapa } from './openstreetmap.js'
+import type { EmpresaBruta } from './tipos.js'
 
 export const cacheSupabase: CacheMapa = {
   async lerGeocode(cidade) {

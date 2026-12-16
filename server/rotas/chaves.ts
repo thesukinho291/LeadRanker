@@ -1,11 +1,11 @@
 // POST/GET/DELETE /api/chaves: gerar, listar e revogar chaves de API.
 // A chave aparece uma vez só, na resposta do POST. Depois disso só o prefixo.
 import { Hono, type MiddlewareHandler } from 'hono'
-import { autenticar as autenticarPadrao } from '../auth/autenticar'
-import { gerarChave } from '../auth/chaves'
-import { daConta } from '../db/daConta'
-import { responderErro } from '../http/erro'
-import type { Ambiente } from '../tipos'
+import { autenticar as autenticarPadrao } from '../auth/autenticar.js'
+import { gerarChave } from '../auth/chaves.js'
+import { daConta } from '../db/daConta.js'
+import { responderErro } from '../http/erro.js'
+import type { Ambiente } from '../tipos.js'
 
 type ChaveListada = { id: string; prefixo: string; criado_em: string; ultimo_uso_em: string | null }
 

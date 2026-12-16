@@ -1,6 +1,6 @@
 // Port da nota da versão desktop (src/lead_scorer.py na tag v1-desktop).
 // A nota diz o quanto vale a pena entrar em contato, não se a empresa é boa.
-import { arredondarComoPython } from './arredondar'
+import { arredondarComoPython } from './arredondar.js'
 
 export type DadosParaNota = {
   telefone: string

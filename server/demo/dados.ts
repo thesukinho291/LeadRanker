@@ -1,7 +1,7 @@
 // Dados de exemplo da demonstração. Tudo inventado: empresas fictícias, sites .exemplo
 // e telefones que não existem (+5515900000…), para nunca mandar mensagem para alguém de verdade.
 import { randomBytes, randomUUID } from 'node:crypto'
-import { classificar } from '../nota/calcularNota'
+import { classificar } from '../nota/calcularNota.js'
 
 export type LeadDemo = { id: string; telefone: string; [campo: string]: unknown }
 export type EnvioDemo = { lead_id: string; status: string; [campo: string]: unknown }

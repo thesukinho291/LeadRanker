@@ -1,6 +1,6 @@
 // Traduz o erro de uma entrega em "o que aconteceu" e "o que fazer", em português,
 // do jeito que o suporte explicaria para o cliente.
-import type { CodigoErroRede } from './tentativas'
+import type { CodigoErroRede } from './tentativas.js'
 
 export type Explicacao = { motivo: string; oQueFazer: string }
 

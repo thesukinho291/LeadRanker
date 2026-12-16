@@ -3,13 +3,13 @@
 import { randomBytes } from 'node:crypto'
 import { Hono, type Context, type MiddlewareHandler } from 'hono'
 import { z } from 'zod'
-import { autenticar as autenticarPadrao } from '../auth/autenticar'
-import { daConta } from '../db/daConta'
-import { lerCorpoJson } from '../http/corpo'
-import { responderErro } from '../http/erro'
-import { validar } from '../http/validar'
-import type { Ambiente } from '../tipos'
-import { testarConexao, type ResultadoTeste } from '../webhook/entregar'
+import { autenticar as autenticarPadrao } from '../auth/autenticar.js'
+import { daConta } from '../db/daConta.js'
+import { lerCorpoJson } from '../http/corpo.js'
+import { responderErro } from '../http/erro.js'
+import { validar } from '../http/validar.js'
+import type { Ambiente } from '../tipos.js'
+import { testarConexao, type ResultadoTeste } from '../webhook/entregar.js'
 
 export type Integracao = { webhook_url: string; segredo: string }
 

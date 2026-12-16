@@ -2,7 +2,7 @@
 // Usa a chave de serviço (que ignora o RLS), então ESTE arquivo é quem garante
 // que uma conta nunca lê nem altera dado de outra: todo comando leva owner_id.
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { clienteServico } from './servico'
+import { clienteServico } from './servico.js'
 
 export type TabelaDaConta =
   | 'leads'

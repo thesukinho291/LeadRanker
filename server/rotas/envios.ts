@@ -5,17 +5,17 @@
 //   POST /api/envios/:id/reenviar  tenta de novo na hora, com a mesma chave de idempotência
 import { Hono, type Context, type MiddlewareHandler } from 'hono'
 import { z } from 'zod'
-import { autenticar as autenticarPadrao } from '../auth/autenticar'
-import { daConta } from '../db/daConta'
-import { repositorioEnvios, type RepositorioEnvios } from '../envios/repositorio'
-import { lerCorpoJson } from '../http/corpo'
-import { responderErro } from '../http/erro'
-import { validar } from '../http/validar'
-import { mensagemLimite, usarLimite } from '../limites'
-import type { Ambiente } from '../tipos'
-import { entregar, type ResultadoEntrega } from '../webhook/entregar'
-import { explicarErro } from '../webhook/explicarErro'
-import type { CodigoErroRede } from '../webhook/tentativas'
+import { autenticar as autenticarPadrao } from '../auth/autenticar.js'
+import { daConta } from '../db/daConta.js'
+import { repositorioEnvios, type RepositorioEnvios } from '../envios/repositorio.js'
+import { lerCorpoJson } from '../http/corpo.js'
+import { responderErro } from '../http/erro.js'
+import { validar } from '../http/validar.js'
+import { mensagemLimite, usarLimite } from '../limites.js'
+import type { Ambiente } from '../tipos.js'
+import { entregar, type ResultadoEntrega } from '../webhook/entregar.js'
+import { explicarErro } from '../webhook/explicarErro.js'
+import type { CodigoErroRede } from '../webhook/tentativas.js'
 
 export type DepsEnvios = {
   autenticar: MiddlewareHandler<Ambiente>

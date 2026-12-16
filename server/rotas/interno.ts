@@ -3,10 +3,10 @@
 //   GET  /api/interno/limpar-demo       o cron diário da Vercel (CRON_SECRET)
 import { timingSafeEqual } from 'node:crypto'
 import { Hono, type Context } from 'hono'
-import { clienteServico } from '../db/servico'
-import { responderErro } from '../http/erro'
-import type { Ambiente } from '../tipos'
-import { entregar, type ResultadoEntrega } from '../webhook/entregar'
+import { clienteServico } from '../db/servico.js'
+import { responderErro } from '../http/erro.js'
+import type { Ambiente } from '../tipos.js'
+import { entregar, type ResultadoEntrega } from '../webhook/entregar.js'
 
 export type DepsInterno = {
   segredoInterno: () => string | undefined

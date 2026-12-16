@@ -1,8 +1,8 @@
 // Análise rápida do site da empresa. Port de src/site_analyzer.py (tag v1-desktop),
 // mais a extração de telefones e do texto que vai para a IA.
 import { parse } from 'node-html-parser'
-import { buscarSeguro, UrlRecusada, type Dependencias } from '../rede/buscarSeguro'
-import { normalizarTelefone } from '../qualidade/telefone'
+import { buscarSeguro, UrlRecusada, type Dependencias } from '../rede/buscarSeguro.js'
+import { normalizarTelefone } from '../qualidade/telefone.js'
 
 export type AnaliseSite = {
   siteBasico: boolean

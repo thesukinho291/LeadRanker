@@ -1,13 +1,13 @@
 // GET/PUT /api/perfil: quem manda as mensagens. A IA usa isso para escrever em nome da pessoa.
 import { Hono, type MiddlewareHandler } from 'hono'
 import { z } from 'zod'
-import { autenticar as autenticarPadrao } from '../auth/autenticar'
-import { daConta } from '../db/daConta'
-import { lerCorpoJson } from '../http/corpo'
-import { validar } from '../http/validar'
-import type { Perfil } from '../ia/instrucao'
-import { lerPerfil } from '../leads/analisarLead'
-import type { Ambiente } from '../tipos'
+import { autenticar as autenticarPadrao } from '../auth/autenticar.js'
+import { daConta } from '../db/daConta.js'
+import { lerCorpoJson } from '../http/corpo.js'
+import { validar } from '../http/validar.js'
+import type { Perfil } from '../ia/instrucao.js'
+import { lerPerfil } from '../leads/analisarLead.js'
+import type { Ambiente } from '../tipos.js'
 
 const esquemaPerfil = z.object({
   nome: z.string({ error: 'Informe seu nome.' }).trim().min(1, 'Informe seu nome.').max(60, 'No máximo 60 letras.'),

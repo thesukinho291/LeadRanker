@@ -1,9 +1,9 @@
 // Busca empresas no OpenStreetMap: Nominatim acha a cidade, Overpass acha as empresas.
 // Regras do Nominatim: no máximo 1 pedido por segundo e um User-Agent que identifique o app.
-import { filtrosPorNicho } from './filtros'
-import { detectarRede } from './rede'
-import { normalizarTexto } from './texto'
-import type { EmpresaBruta, FonteDeEmpresas } from './tipos'
+import { filtrosPorNicho } from './filtros.js'
+import { detectarRede } from './rede.js'
+import { normalizarTexto } from './texto.js'
+import type { EmpresaBruta, FonteDeEmpresas } from './tipos.js'
 
 export class CidadeNaoEncontrada extends Error {}
 export class MapaIndisponivel extends Error {}

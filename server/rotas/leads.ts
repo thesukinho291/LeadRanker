@@ -1,17 +1,17 @@
 // Rotas de leads: listar, ver um lead e analisar. Todas pedem login (token de sessão ou chave lr_).
 import { Hono, type MiddlewareHandler } from 'hono'
 import { z } from 'zod'
-import { autenticar as autenticarPadrao } from '../auth/autenticar'
-import { lerCorpoJson } from '../http/corpo'
-import { responderErro } from '../http/erro'
-import { validar } from '../http/validar'
-import { analisarLead, depsAnalisePadrao, perfilCompleto, type DepsAnalise } from '../leads/analisarLead'
-import { repositorioLeads, type Lead, type RepositorioLeads } from '../leads/repositorio'
-import { mensagemLimite } from '../limites'
-import { avaliarConfianca } from '../qualidade/confianca'
-import { normalizarTelefone } from '../qualidade/telefone'
-import type { Ambiente } from '../tipos'
-import { depsEnviosPadrao, enviarLeads, type DepsEnvios } from './envios'
+import { autenticar as autenticarPadrao } from '../auth/autenticar.js'
+import { lerCorpoJson } from '../http/corpo.js'
+import { responderErro } from '../http/erro.js'
+import { validar } from '../http/validar.js'
+import { analisarLead, depsAnalisePadrao, perfilCompleto, type DepsAnalise } from '../leads/analisarLead.js'
+import { repositorioLeads, type Lead, type RepositorioLeads } from '../leads/repositorio.js'
+import { mensagemLimite } from '../limites.js'
+import { avaliarConfianca } from '../qualidade/confianca.js'
+import { normalizarTelefone } from '../qualidade/telefone.js'
+import type { Ambiente } from '../tipos.js'
+import { depsEnviosPadrao, enviarLeads, type DepsEnvios } from './envios.js'
 
 const ETAPA = z.enum(['novo', 'contatado', 'respondeu', 'fechou', 'perdido'], { error: 'Use novo, contatado, respondeu, fechou ou perdido.' })
 

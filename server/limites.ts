@@ -1,6 +1,6 @@
 // Limite de uso por conta e por hora, para não estourar o mapa, a IA nem o CRM de ninguém.
 // A contagem fica na tabela limites_uso; a função usar_limite do banco soma 1 de forma atômica.
-import { clienteServico } from './db/servico'
+import { clienteServico } from './db/servico.js'
 
 export type TipoLimite = 'busca' | 'analise' | 'envio'
 

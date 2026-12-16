@@ -1,6 +1,6 @@
 // Corpo (JSON) que vai para o CRM. Só os dados que o CRM precisa: nada interno,
 // como o dono da conta, o texto do site ou a resposta da IA.
-import type { Lead } from '../leads/repositorio'
+import type { Lead } from '../leads/repositorio.js'
 
 export function montarPayload(lead: Lead, agora: Date) {
   return {

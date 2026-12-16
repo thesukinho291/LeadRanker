@@ -1,6 +1,6 @@
 // Leitura e escrita de envios no banco, sempre pela conta do dono.
-import { daConta } from '../db/daConta'
-import type { StatusEnvio } from '../webhook/entregar'
+import { daConta } from '../db/daConta.js'
+import type { StatusEnvio } from '../webhook/entregar.js'
 
 export type EnvioResumo = {
   id: string

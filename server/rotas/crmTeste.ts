@@ -5,13 +5,13 @@
 import { Hono, type MiddlewareHandler } from 'hono'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { z } from 'zod'
-import { autenticar as autenticarPadrao } from '../auth/autenticar'
-import { daConta } from '../db/daConta'
-import { lerCorpoJson } from '../http/corpo'
-import { responderErro } from '../http/erro'
-import { validar } from '../http/validar'
-import type { Ambiente } from '../tipos'
-import { conferirAssinatura } from '../webhook/assinatura'
+import { autenticar as autenticarPadrao } from '../auth/autenticar.js'
+import { daConta } from '../db/daConta.js'
+import { lerCorpoJson } from '../http/corpo.js'
+import { responderErro } from '../http/erro.js'
+import { validar } from '../http/validar.js'
+import type { Ambiente } from '../tipos.js'
+import { conferirAssinatura } from '../webhook/assinatura.js'
 
 export const MODOS = ['aceitar', 'erro_500', 'recusar_422', 'lento', 'instavel', 'assinatura_401'] as const
 export type ModoCrm = (typeof MODOS)[number]

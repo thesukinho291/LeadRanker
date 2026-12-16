@@ -1,6 +1,6 @@
 // Tenta identificar redes grandes, que quase nunca contratam por conta própria.
 // Regras da versão desktop, mais uma: o mesmo nome 3 vezes na mesma busca.
-import { normalizarTexto } from './texto'
+import { normalizarTexto } from './texto.js'
 
 const MARCAS = [
   'drogasil', 'droga raia', 'raia drogasil', 'pague menos', 'drogaria sao paulo', 'drogaria araujo',

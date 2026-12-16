@@ -1,14 +1,14 @@
 // Entrega de um envio ao CRM: monta o JSON com os dados ATUAIS do lead, assina, manda,
 // registra a tentativa e decide o próximo passo (enviado, tentar de novo, erro definitivo ou desistir).
 import { randomUUID } from 'node:crypto'
-import { daConta } from '../db/daConta'
-import { clienteServico } from '../db/servico'
-import type { Lead } from '../leads/repositorio'
-import { buscarSeguro, TempoEsgotado, UrlRecusada } from '../rede/buscarSeguro'
-import { assinar } from './assinatura'
-import { explicarErro, type Explicacao } from './explicarErro'
-import { montarPayload, montarPing } from './payload'
-import { deveTentarDeNovo, proximaTentativa, type CodigoErroRede } from './tentativas'
+import { daConta } from '../db/daConta.js'
+import { clienteServico } from '../db/servico.js'
+import type { Lead } from '../leads/repositorio.js'
+import { buscarSeguro, TempoEsgotado, UrlRecusada } from '../rede/buscarSeguro.js'
+import { assinar } from './assinatura.js'
+import { explicarErro, type Explicacao } from './explicarErro.js'
+import { montarPayload, montarPing } from './payload.js'
+import { deveTentarDeNovo, proximaTentativa, type CodigoErroRede } from './tentativas.js'
 
 export type StatusEnvio = 'pendente' | 'enviado' | 'erro_aguardando' | 'erro_definitivo' | 'desistiu'
 export type EnvioParaEntrega = { id: string; owner_id: string; lead_id: string; status: string; tentativas: number }

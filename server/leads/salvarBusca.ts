@@ -1,14 +1,14 @@
 // Transforma as empresas vindas do mapa em leads da conta e grava.
 // Regras: busca repetida não mexe na etapa do funil, dado que a pessoa editou não é
 // sobrescrito pelo mapa, e lead com mesmo telefone/site/nome perto de outro é marcado como duplicado.
-import type { EmpresaBruta } from '../fontes/tipos'
-import { calcularNota } from '../nota/calcularNota'
-import { avaliarConfianca } from '../qualidade/confianca'
-import { acharDuplicado } from '../qualidade/duplicados'
-import { normalizarTelefone } from '../qualidade/telefone'
-import type { AnaliseSite } from '../site/analisarSite'
-import { daConta } from '../db/daConta'
-import type { Lead } from './repositorio'
+import type { EmpresaBruta } from '../fontes/tipos.js'
+import { calcularNota } from '../nota/calcularNota.js'
+import { avaliarConfianca } from '../qualidade/confianca.js'
+import { acharDuplicado } from '../qualidade/duplicados.js'
+import { normalizarTelefone } from '../qualidade/telefone.js'
+import type { AnaliseSite } from '../site/analisarSite.js'
+import { daConta } from '../db/daConta.js'
+import type { Lead } from './repositorio.js'
 
 export type LeadExistente = {
   id: string

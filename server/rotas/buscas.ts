@@ -1,17 +1,17 @@
 // POST /api/buscas: procura empresas no mapa, dá a nota e salva como leads da conta.
 import { Hono, type MiddlewareHandler } from 'hono'
 import { z } from 'zod'
-import { autenticar as autenticarPadrao } from '../auth/autenticar'
-import { lerCorpoJson } from '../http/corpo'
-import { responderErro } from '../http/erro'
-import { validar } from '../http/validar'
-import { cacheSupabase } from '../fontes/cacheSupabase'
-import { CidadeNaoEncontrada, FonteOpenStreetMap, MapaIndisponivel, chaveBusca, type CacheMapa } from '../fontes/openstreetmap'
-import type { EmpresaBruta, FonteDeEmpresas } from '../fontes/tipos'
-import { repositorioLeads, type Lead } from '../leads/repositorio'
-import { salvarBusca } from '../leads/salvarBusca'
-import { mensagemLimite, usarLimite } from '../limites'
-import type { Ambiente } from '../tipos'
+import { autenticar as autenticarPadrao } from '../auth/autenticar.js'
+import { lerCorpoJson } from '../http/corpo.js'
+import { responderErro } from '../http/erro.js'
+import { validar } from '../http/validar.js'
+import { cacheSupabase } from '../fontes/cacheSupabase.js'
+import { CidadeNaoEncontrada, FonteOpenStreetMap, MapaIndisponivel, chaveBusca, type CacheMapa } from '../fontes/openstreetmap.js'
+import type { EmpresaBruta, FonteDeEmpresas } from '../fontes/tipos.js'
+import { repositorioLeads, type Lead } from '../leads/repositorio.js'
+import { salvarBusca } from '../leads/salvarBusca.js'
+import { mensagemLimite, usarLimite } from '../limites.js'
+import type { Ambiente } from '../tipos.js'
 
 const pedidoBusca = z.object({
   cidade: z.string({ error: 'Informe a cidade.' }).trim().min(2, 'A cidade precisa ter pelo menos 2 letras.').max(80, 'Cidade com no máximo 80 letras.'),

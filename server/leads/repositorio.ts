@@ -1,6 +1,6 @@
 // Leitura de leads no banco. As rotas falam com este repositório, e não com o Supabase direto,
 // para que os testes possam trocar o banco por um falso.
-import { daConta } from '../db/daConta'
+import { daConta } from '../db/daConta.js'
 
 export const POR_PAGINA = 50
 

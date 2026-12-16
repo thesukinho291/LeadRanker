@@ -1,6 +1,6 @@
 // Lê o corpo do pedido como JSON. Se vier quebrado, responde 400 em vez de estourar um 500.
 import type { Context } from 'hono'
-import { responderErro } from './erro'
+import { responderErro } from './erro.js'
 
 export async function lerCorpoJson(c: Context): Promise<{ ok: true; dados: unknown } | { ok: false; resposta: Response }> {
   try {

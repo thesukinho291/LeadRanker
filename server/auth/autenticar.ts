@@ -1,10 +1,10 @@
 // Descobre quem está chamando a API e guarda o dono (ownerId) no contexto.
 // Aceita o token de sessão do Supabase (telas) ou uma chave de API lr_ (Postman, curl).
 import { createMiddleware } from 'hono/factory'
-import { responderErro } from '../http/erro'
-import type { Ambiente } from '../tipos'
-import { clienteServico } from '../db/servico'
-import { validarChave } from './chaves'
+import { responderErro } from '../http/erro.js'
+import type { Ambiente } from '../tipos.js'
+import { clienteServico } from '../db/servico.js'
+import { validarChave } from './chaves.js'
 
 type Usuario = { id: string; anonimo: boolean }
 

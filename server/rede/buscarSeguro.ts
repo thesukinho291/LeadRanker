@@ -3,7 +3,7 @@
 // tempo máximo e tamanho máximo de resposta.
 import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
-import { enderecoBloqueado } from './enderecoBloqueado'
+import { enderecoBloqueado } from './enderecoBloqueado.js'
 
 export class UrlRecusada extends Error {}
 export class TempoEsgotado extends Error {}

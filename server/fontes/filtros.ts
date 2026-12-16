@@ -1,6 +1,6 @@
 // Port de filtros_osm_por_nicho (tag v1-desktop): traduz o nicho digitado
 // para as etiquetas que o OpenStreetMap usa.
-import { normalizarTexto } from './texto'
+import { normalizarTexto } from './texto.js'
 
 const MAPAS: Array<[string[], string]> = [
   [['restaurante', 'lanchonete', 'pizza', 'hamburguer', 'cafe'], '["amenity"~"restaurant|fast_food|cafe|bar|pub"]'],

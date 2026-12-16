@@ -1,8 +1,8 @@
 // POST /api/demo/iniciar: quem entrou como visitante ganha os dados de exemplo (uma vez só).
 import { Hono, type MiddlewareHandler } from 'hono'
-import { autenticar as autenticarPadrao } from '../auth/autenticar'
-import { criarDemo } from '../demo/criarDemo'
-import type { Ambiente } from '../tipos'
+import { autenticar as autenticarPadrao } from '../auth/autenticar.js'
+import { criarDemo } from '../demo/criarDemo.js'
+import type { Ambiente } from '../tipos.js'
 
 export type DepsDemo = {
   autenticar: MiddlewareHandler<Ambiente>
