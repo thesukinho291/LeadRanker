@@ -1,7 +1,9 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { Layout } from './componentes/Layout'
 import { useSessao } from './lib/sessao'
+import { Buscar } from './paginas/Buscar'
 import { Entrar } from './paginas/Entrar'
+import { Leads } from './paginas/Leads'
 import { MeuPerfil } from './paginas/MeuPerfil'
 
 function EmBreve({ nome }: { nome: string }) {
@@ -23,14 +25,14 @@ export function App() {
     <BrowserRouter>
       <Layout anonimo={anonimo} email={sessao.user.email ?? ''}>
         <Routes>
-          <Route path="/" element={<Navigate to="/perfil" replace />} />
-          <Route path="/buscar" element={<EmBreve nome="Buscar" />} />
-          <Route path="/leads" element={<EmBreve nome="Leads" />} />
+          <Route path="/" element={<Navigate to="/leads" replace />} />
+          <Route path="/buscar" element={<Buscar />} />
+          <Route path="/leads" element={<Leads />} />
           <Route path="/integracao" element={<EmBreve nome="Integração" />} />
           <Route path="/crm-teste" element={<EmBreve nome="CRM de teste" />} />
           <Route path="/api" element={<EmBreve nome="API" />} />
           <Route path="/perfil" element={<MeuPerfil />} />
-          <Route path="*" element={<Navigate to="/perfil" replace />} />
+          <Route path="*" element={<Navigate to="/leads" replace />} />
         </Routes>
       </Layout>
     </BrowserRouter>
