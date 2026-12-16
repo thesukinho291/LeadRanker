@@ -72,6 +72,44 @@ describe('FonteOpenStreetMap', () => {
     await expect(fonte.buscar('Sorocaba', 'Padaria', 10)).rejects.toBeInstanceOf(MapaIndisponivel)
   })
 
+  const photonVotorantim = {
+    features: [
+      { properties: { countrycode: 'BR', name: 'Votorantim', extent: [-47.5183865, -23.518959, -47.2971319, -23.6500129] } },
+    ],
+  }
+
+  function fetchComNominatimRecusando(photon: () => Response) {
+    const chamadas: { url: string; corpo?: string }[] = []
+    const f = (async (url: string, init?: RequestInit) => {
+      chamadas.push({ url: String(url), corpo: init?.body ? String(init.body) : undefined })
+      if (String(url).includes('nominatim')) return new Response('blocked', { status: 403 })
+      if (String(url).includes('photon')) return photon()
+      return Response.json(overpass)
+    }) as typeof fetch
+    return { f, chamadas }
+  }
+
+  it('Nominatim recusando: acha a cidade pelo Photon e busca na área dela', async () => {
+    const { f, chamadas } = fetchComNominatimRecusando(() => Response.json(photonVotorantim))
+    const fonte = new FonteOpenStreetMap({ fetch: f, cache: cacheVazio(), esperar: async () => {}, agora: () => 0 })
+    const empresas = await fonte.buscar('Votorantim', 'Padaria', 10)
+    expect(empresas.length).toBeGreaterThan(0)
+    const consulta = decodeURIComponent(chamadas.find((c) => c.url.includes('overpass'))!.corpo!)
+    expect(consulta).toContain('(-23.6500129,-47.5183865,-23.518959,-47.2971319)')
+  })
+
+  it('Nominatim recusando e Photon sem cidade no Brasil: CidadeNaoEncontrada', async () => {
+    const { f } = fetchComNominatimRecusando(() => Response.json({ features: [{ properties: { countrycode: 'PT', extent: [1, 2, 3, 4] } }] }))
+    const fonte = new FonteOpenStreetMap({ fetch: f, cache: cacheVazio(), esperar: async () => {}, agora: () => 0 })
+    await expect(fonte.buscar('Lisboa', 'Padaria', 10)).rejects.toBeInstanceOf(CidadeNaoEncontrada)
+  })
+
+  it('Nominatim e Photon fora do ar: MapaIndisponivel', async () => {
+    const { f } = fetchComNominatimRecusando(() => new Response('down', { status: 502 }))
+    const fonte = new FonteOpenStreetMap({ fetch: f, cache: cacheVazio(), esperar: async () => {}, agora: () => 0 })
+    await expect(fonte.buscar('Votorantim', 'Padaria', 10)).rejects.toBeInstanceOf(MapaIndisponivel)
+  })
+
   it('servidor principal do Overpass fora do ar: tenta o próximo e devolve as empresas', async () => {
     const urls: string[] = []
     const f = (async (url: string) => {

@@ -26,6 +26,7 @@ type Deps = {
 
 export const USER_AGENT = 'LeadRanker/2.0 (+https://github.com/thesukinho291/LeadRanker)'
 const NOMINATIM = 'https://nominatim.openstreetmap.org/search'
+const PHOTON = 'https://photon.komoot.io/api/'
 // O Overpass tem vários servidores públicos. Se o principal estiver lento ou fora do ar, tenta o próximo.
 // 3 tentativas de até 15 s cabem nos 60 s da função na Vercel.
 const SERVIDORES_OVERPASS = [
@@ -96,10 +97,24 @@ export class FonteOpenStreetMap implements FonteDeEmpresas {
     if (espera > 0) await this.esperar(espera)
     this.ultimoNominatim = this.agora()
 
+    let bbox: Bbox
+    try {
+      bbox = await this.cidadeNoNominatim(cidade)
+    } catch (erro) {
+      if (!(erro instanceof MapaIndisponivel)) throw erro
+      // O Nominatim às vezes recusa pedidos que vêm de servidores na nuvem. O Photon usa os mesmos dados.
+      console.warn('Nominatim indisponível, usando o Photon:', erro.message)
+      bbox = await this.cidadeNoPhoton(cidade)
+    }
+    await this.deps.cache.gravarGeocode(chave, bbox)
+    return bbox
+  }
+
+  private async cidadeNoNominatim(cidade: string): Promise<Bbox> {
     const url = `${NOMINATIM}?${new URLSearchParams({ q: `${cidade}, Brasil`, format: 'json', limit: '1' })}`
     let resultados: Array<{ boundingbox: string[] }>
     try {
-      const r = await this.deps.fetch(url, { headers: { 'User-Agent': USER_AGENT } })
+      const r = await this.deps.fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(10_000) })
       if (!r.ok) throw new MapaIndisponivel(`Nominatim ${r.status}`)
       resultados = await r.json()
     } catch (erro) {
@@ -108,9 +123,26 @@ export class FonteOpenStreetMap implements FonteDeEmpresas {
     }
     if (!resultados.length) throw new CidadeNaoEncontrada(cidade)
     const [sul, norte, oeste, leste] = resultados[0].boundingbox.map(Number)
-    const bbox: Bbox = [sul, oeste, norte, leste]
-    await this.deps.cache.gravarGeocode(chave, bbox)
-    return bbox
+    return [sul, oeste, norte, leste]
+  }
+
+  private async cidadeNoPhoton(cidade: string): Promise<Bbox> {
+    const url = `${PHOTON}?${new URLSearchParams({ q: cidade, limit: '10', osm_tag: 'place' })}`
+    type Photon = { features?: Array<{ properties?: { countrycode?: string; extent?: number[] } }> }
+    let dados: Photon
+    try {
+      const r = await this.deps.fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(10_000) })
+      if (!r.ok) throw new MapaIndisponivel(`Photon ${r.status}`)
+      dados = await r.json()
+    } catch (erro) {
+      if (erro instanceof MapaIndisponivel) throw erro
+      throw new MapaIndisponivel(String(erro))
+    }
+    const achada = dados.features?.find((f) => f.properties?.countrycode === 'BR' && f.properties.extent?.length === 4)
+    if (!achada) throw new CidadeNaoEncontrada(cidade)
+    // extent do Photon: [oeste, norte, leste, sul]
+    const [oeste, norte, leste, sul] = achada.properties!.extent!
+    return [sul, oeste, norte, leste]
   }
 
   private async consultarOverpass(nicho: string, [s, o, n, l]: Bbox, qtd: number): Promise<ElementoOsm[]> {
