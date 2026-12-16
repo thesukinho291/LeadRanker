@@ -6,6 +6,7 @@ import { rotasSaude } from './rotas/saude'
 import { rotasLeads } from './rotas/leads'
 import { rotasBuscas } from './rotas/buscas'
 import { rotasPerfil } from './rotas/perfil'
+import { rotasDemo } from './rotas/demo'
 
 export const app = new Hono<Ambiente>().basePath('/api')
 
@@ -13,6 +14,7 @@ app.route('/saude', rotasSaude)
 app.route('/leads', rotasLeads)
 app.route('/buscas', rotasBuscas)
 app.route('/perfil', rotasPerfil)
+app.route('/demo', rotasDemo)
 
 app.notFound((c) => responderErro(c, 404, 'rota_nao_encontrada', 'Essa rota não existe.'))
 
