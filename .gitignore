@@ -1,10 +1,6 @@
-__pycache__/
-*.pyc
-
-exports/
-
+node_modules/
+dist/
+.vercel/
 .env
-config.json
-
-imagens/fundo.png
-imagens/icone.png
+.env.local
+*.log
