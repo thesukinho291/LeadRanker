@@ -91,4 +91,78 @@ describe('analisarComIa com Gemini sobrecarregado', () => {
     expect(r.ok).toBe(true)
     expect(modelos).toEqual(['principal', 'reserva'])
   })
+
+  // Relógio de mentira: esperar só avança o tempo, sem demorar de verdade.
+  function relogio() {
+    let agora = 0
+    const esperas: number[] = []
+    return { esperas, agora: () => agora, esperar: async (ms: number) => { esperas.push(ms); agora += ms } }
+  }
+
+  it('os dois lotados: espera um pouco e tenta de novo', async () => {
+    const r0 = relogio()
+    const modelos: string[] = []
+    const f = (async (u: string) => {
+      modelos.push(String(u).match(/models\/([^:]+)/)![1])
+      return modelos.length <= 2 ? new Response('busy', { status: 503 }) : respostaGemini(JSON.stringify(ia))
+    }) as typeof fetch
+    const r = await analisarComIa(entrada, perfil, { fetch: f, chave: 'k', modelo: 'principal', modeloReserva: 'reserva', ...r0 })
+    expect(r.ok).toBe(true)
+    expect(modelos).toEqual(['principal', 'reserva', 'principal'])
+    expect(r0.esperas).toEqual([2000])
+  })
+
+  it('lotado o tempo todo: desiste com motivo lotado depois de 3 rodadas', async () => {
+    const r0 = relogio()
+    let chamadas = 0
+    const f = (async () => { chamadas++; return new Response('busy', { status: 503 }) }) as typeof fetch
+    const r = await analisarComIa(entrada, perfil, { fetch: f, chave: 'k', modelo: 'principal', modeloReserva: 'reserva', ...r0 })
+    expect(r).toEqual({ ok: false, motivo: 'lotado' })
+    expect(chamadas).toBe(6)
+    expect(r0.esperas).toEqual([2000, 4000])
+  })
+
+  it('demora demais (tempo limite) conta como lotado e também tenta de novo', async () => {
+    const r0 = relogio()
+    let chamadas = 0
+    const f = (async () => {
+      chamadas++
+      if (chamadas === 1) throw new DOMException('timeout', 'TimeoutError')
+      return respostaGemini(JSON.stringify(ia))
+    }) as typeof fetch
+    const r = await analisarComIa(entrada, perfil, { fetch: f, chave: 'k', modelo: 'principal', modeloReserva: 'reserva', ...r0 })
+    expect(r.ok).toBe(true)
+    expect(chamadas).toBe(2)
+  })
+
+  it('não passa do prazo total (a função na Vercel tem 60 s)', async () => {
+    let agora = 0
+    let chamadas = 0
+    const f = (async () => { chamadas++; agora += 20_000; return new Response('busy', { status: 503 }) }) as typeof fetch
+    const r = await analisarComIa(entrada, perfil, {
+      fetch: f, chave: 'k', modelo: 'principal', modeloReserva: 'reserva',
+      agora: () => agora, esperar: async (ms) => void (agora += ms),
+    })
+    expect(r).toEqual({ ok: false, motivo: 'lotado' })
+    expect(chamadas).toBe(2)
+  })
+
+  it('limite (429) no principal: tenta o reserva, que tem cota própria', async () => {
+    const modelos: string[] = []
+    const f = (async (u: string) => {
+      modelos.push(String(u).match(/models\/([^:]+)/)![1])
+      return modelos.length === 1 ? new Response('quota', { status: 429 }) : respostaGemini(JSON.stringify(ia))
+    }) as typeof fetch
+    const r = await analisarComIa(entrada, perfil, { fetch: f, chave: 'k', modelo: 'principal', modeloReserva: 'reserva', ...relogio() })
+    expect(r.ok).toBe(true)
+    expect(modelos).toEqual(['principal', 'reserva'])
+  })
+
+  it('limite (429) nos dois: desiste na hora, sem esperar', async () => {
+    const r0 = relogio()
+    const f = (async () => new Response('quota', { status: 429 })) as typeof fetch
+    const r = await analisarComIa(entrada, perfil, { fetch: f, chave: 'k', modelo: 'principal', modeloReserva: 'reserva', ...r0 })
+    expect(r).toEqual({ ok: false, motivo: 'limite' })
+    expect(r0.esperas).toEqual([])
+  })
 })

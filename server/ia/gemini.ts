@@ -5,8 +5,23 @@ import { montarInstrucao, type Perfil } from './instrucao.js'
 import { descartarInventado, esquemaResultadoIa, type ResultadoIa } from './validar.js'
 
 export type EntradaIa = { lead: Record<string, unknown>; nota: ResultadoNota; textoSite: string }
-export type RespostaIa = { ok: true; ia: ResultadoIa } | { ok: false; motivo: 'limite' | 'erro' }
-export type OpcoesIa = { fetch?: typeof fetch; chave?: string; modelo?: string; modeloReserva?: string }
+export type RespostaIa = { ok: true; ia: ResultadoIa } | { ok: false; motivo: 'limite' | 'lotado' | 'erro' }
+export type OpcoesIa = {
+  fetch?: typeof fetch
+  chave?: string
+  modelo?: string
+  modeloReserva?: string
+  esperar?: (ms: number) => Promise<void>
+  agora?: () => number
+  prazoMs?: number
+}
+
+// Respostas que querem dizer "o Google está cheio agora, tente daqui a pouco".
+const LOTADO = new Set([500, 502, 503, 504])
+const ESPERAS_ENTRE_RODADAS = [2000, 4000]
+const PRAZO_TOTAL_MS = 45_000
+const TEMPO_POR_CHAMADA_MS = 20_000
+const TEMPO_MINIMO_MS = 5000
 
 const esquemaResposta = {
   type: 'OBJECT',
@@ -51,28 +66,57 @@ export async function analisarComIa(entrada: EntradaIa, perfil: Perfil, o: Opcoe
     generationConfig: { responseMimeType: 'application/json', responseSchema: esquemaResposta, temperature: 0.7 },
   })
 
-  // Se o modelo principal estiver sobrecarregado (503) ou demorar demais, tenta o reserva.
+  // O plano grátis fica "lotado" (503) ou lento quando o Google está cheio. Isso costuma passar em segundos.
+  // Então: tenta o principal e o reserva; se os dois falharem, espera um pouco e faz outra rodada (até 3).
+  // Tudo cabe num prazo total, porque a função na Vercel tem 60 s e a análise do site também gasta tempo.
+  const esperar = o.esperar ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+  const agora = o.agora ?? Date.now
+  const fim = agora() + (o.prazoMs ?? PRAZO_TOTAL_MS)
+  const modelos = [...new Set([principal, reserva])]
+
   let resposta: Response | null = null
-  for (const modelo of [...new Set([principal, reserva])]) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`
-    try {
-      resposta = await f(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': chave },
-        body: corpo,
-        signal: AbortSignal.timeout(25000),
-      })
-    } catch (erro) {
-      console.error(`Gemini (${modelo}) não respondeu`, erro)
-      resposta = null
-      continue
+  let lotou = false
+  rodadas: for (let rodada = 0; rodada < ESPERAS_ENTRE_RODADAS.length + 1; rodada++) {
+    if (rodada > 0) {
+      if (fim - agora() < ESPERAS_ENTRE_RODADAS[rodada - 1] + TEMPO_MINIMO_MS) break
+      await esperar(ESPERAS_ENTRE_RODADAS[rodada - 1])
     }
-    if (resposta.status !== 503) break
-    console.error(`Gemini (${modelo}) sobrecarregado (503)`)
+    let todosNoLimite = true
+    for (const modelo of modelos) {
+      const resta = fim - agora()
+      if (resta < TEMPO_MINIMO_MS) break rodadas
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`
+      try {
+        resposta = await f(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': chave },
+          body: corpo,
+          signal: AbortSignal.timeout(Math.min(TEMPO_POR_CHAMADA_MS, resta)),
+        })
+      } catch (erro) {
+        console.error(`Gemini (${modelo}) não respondeu`, erro)
+        resposta = null
+        lotou = true
+        todosNoLimite = false
+        continue
+      }
+      if (resposta.status === 429) {
+        // Cada modelo tem a própria cota: vale tentar o próximo.
+        console.error(`Gemini (${modelo}) no limite do plano grátis (429)`)
+        continue
+      }
+      todosNoLimite = false
+      if (!LOTADO.has(resposta.status)) break rodadas
+      console.error(`Gemini (${modelo}) lotado (${resposta.status})`)
+      lotou = true
+    }
+    // Limite do plano não volta em segundos: não adianta esperar.
+    if (todosNoLimite) break
   }
 
-  if (!resposta) return { ok: false, motivo: 'erro' }
+  if (!resposta) return { ok: false, motivo: lotou ? 'lotado' : 'erro' }
   if (resposta.status === 429) return { ok: false, motivo: 'limite' }
+  if (LOTADO.has(resposta.status)) return { ok: false, motivo: 'lotado' }
   if (!resposta.ok) {
     console.error('Gemini respondeu', resposta.status, (await resposta.text()).slice(0, 500))
     return { ok: false, motivo: 'erro' }

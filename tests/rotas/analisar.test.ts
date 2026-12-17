@@ -82,6 +82,12 @@ describe('POST /leads/:id/analisar', () => {
     expect(corpo.avisoIa).toBe('Não consegui usar a IA agora (limite do plano grátis). Usei a mensagem padrão.')
   })
 
+  it('com a IA lotada, avisa que é para tentar de novo em alguns minutos', async () => {
+    const { app } = montar({ analisarComIa: async () => ({ ok: false, motivo: 'lotado' }) })
+    const corpo = await (await analisar(app)).json()
+    expect(corpo.avisoIa).toBe('A IA do Google está lotada agora. Tente de novo em alguns minutos. Usei a mensagem padrão.')
+  })
+
   it('sem perfil preenchido responde 422', async () => {
     const { app } = montar({ lerPerfil: async () => null })
     const r = await analisar(app)
