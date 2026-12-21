@@ -9,9 +9,62 @@
   --color-placa: #1f4fa3;
   --color-fachada: #f2c230;
   --color-toldo: #1e7a46;
+  --color-stone-500: #6b665f;
+}
+
+/* De noite as mesmas cores trocam de valor: "white" vira a superfície do cartão e a escala
+   stone se inverte. As telas não precisam saber em que modo estão. */
+:root[data-tema="escuro"] {
+  color-scheme: dark;
+  --color-cal: #111418;
+  --color-asfalto: #eef0f2;
+  --color-concreto: #a5adb6;
+  --color-borda: #2e353d;
+  --color-placa: #2c62c4;
+  --color-white: #1a1e23;
+  --color-stone-50: #1f242a;
+  --color-stone-100: #272d34;
+  --color-stone-200: #323a43;
+  --color-stone-300: #434d58;
+  --color-stone-400: #6b7682;
+  --color-stone-500: #a0a8b2;
+  --color-stone-600: #b0b8c1;
+  --color-stone-700: #c8ced5;
+  --color-stone-800: #dce0e4;
+  --color-stone-900: #eef0f2;
+  --color-amber-50: #2a2110;
+  --color-amber-100: #3a2d10;
+  --color-amber-200: #5a4718;
+  --color-amber-800: #f0c968;
+  --color-amber-900: #f5d78c;
+  --color-red-50: #2e1717;
+  --color-red-100: #451f1f;
+  --color-red-700: #f49a92;
+  --color-red-800: #f7aca5;
+  --color-green-50: #12281b;
+  --color-green-100: #173723;
+  --color-green-200: #24543a;
+  --color-green-800: #8fd6a8;
+  --cor-aba: #8fb5f7;
+  --cor-enviado: #8fd6a8;
+  --vidro: rgb(26 30 35 / 66%);
+  --vidro-cheio: rgb(26 30 35 / 82%);
+  --vidro-liso: #1a1e23;
+  --vidro-borda: rgb(255 255 255 / 12%);
+  --vidro-luz: rgb(255 255 255 / 24%);
+  --vidro-sombra: 0 6px 20px rgb(0 0 0 / 45%), 0 1px 3px rgb(0 0 0 / 35%), inset 0 -1px 0 rgb(255 255 255 / 5%);
 }
 
 :root {
+  color-scheme: light;
+  --cor-aba: var(--color-placa);
+  --cor-enviado: #14532d;
+  --vidro: rgb(255 255 255 / 58%);
+  --vidro-cheio: rgb(255 255 255 / 72%);
+  --vidro-liso: #fff;
+  --vidro-borda: var(--color-borda);
+  --vidro-luz: #fff;
+  --vidro-sombra: 0 6px 20px rgb(22 24 27 / 14%), 0 1px 3px rgb(22 24 27 / 10%), inset 0 1px 0 #fff, inset 0 -1px 0 rgb(255 255 255 / 50%);
   --espaco-dock: calc(6rem + env(safe-area-inset-bottom, 0px));
   scroll-padding-bottom: var(--espaco-dock);
 }
@@ -36,19 +89,39 @@ body {
 }
 
 :is(.vidro, .dock) {
-  border: 1px solid var(--color-borda);
-  border-top-color: #fff;
+  border: 1px solid var(--vidro-borda);
+  border-top-color: var(--vidro-luz);
   border-radius: 22px;
-  background: #fff;
-  box-shadow: 0 6px 20px rgb(22 24 27 / 14%), 0 1px 3px rgb(22 24 27 / 10%), inset 0 1px 0 #fff, inset 0 -1px 0 rgb(255 255 255 / 50%);
+  background: var(--vidro-liso);
+  box-shadow: var(--vidro-sombra);
 }
 
 @supports (backdrop-filter: blur(20px)) or (-webkit-backdrop-filter: blur(20px)) {
   :is(.vidro, .dock) {
-    background: rgba(255, 255, 255, .58);
+    background: var(--vidro);
     -webkit-backdrop-filter: blur(20px) saturate(180%);
     backdrop-filter: blur(20px) saturate(180%);
   }
+}
+
+.botao-tema {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  place-items: center;
+  border-radius: 14px;
+  cursor: pointer;
+}
+
+.botao-tema:hover {
+  background: var(--color-stone-200);
+  color: var(--color-asfalto);
+}
+
+.botao-tema svg {
+  width: 22px;
+  height: 22px;
 }
 
 .dock-itens {
@@ -128,7 +201,7 @@ body {
 
 @media (prefers-reduced-transparency: reduce) {
   :is(.vidro, .dock) {
-    background: #fff;
+    background: var(--vidro-liso);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -168,7 +241,7 @@ body {
 
 .abas-integracao a[aria-current="page"] {
   border-bottom-color: currentColor;
-  color: var(--color-placa);
+  color: var(--cor-aba);
 }
 
 @media (forced-colors: active) {

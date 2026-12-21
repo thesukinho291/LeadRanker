@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { BotaoTema } from '../componentes/BotaoTema'
 import { CenaEsquina, ImagemEsquina } from '../componentes/CenaEsquina'
 import { useEntrar } from '../lib/entrar'
 import '../apresentacao.css'
@@ -68,6 +69,7 @@ export default function Apresentacao() {
         <nav className="vidro apresentacao-menu" aria-label="Navegação principal">
           <a className="apresentacao-marca" href="#inicio">LeadRanker</a>
           <div className="apresentacao-acoes">
+            <BotaoTema />
             <button type="button" className="apresentacao-entrar" onClick={entrarComGoogle}>Entrar</button>
             {demonstracao}
           </div>

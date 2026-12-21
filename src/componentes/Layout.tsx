@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { matchPath, NavLink, useLocation } from 'react-router'
 import { supabase } from '../lib/supabase'
+import { BotaoTema } from './BotaoTema'
 import { Dock } from './Dock'
 
 const abas = [
@@ -24,6 +25,7 @@ export function Layout({ anonimo, email, children }: { anonimo: boolean; email: 
         <div className="mx-auto flex max-w-[1120px] items-center justify-between gap-4 px-4 py-2 sm:px-8">
           <span className="font-semibold">LeadRanker</span>
           <div className="flex min-w-0 items-center gap-3 text-sm text-concreto">
+            <BotaoTema />
             <span className="truncate">{anonimo || !email ? 'Visitante' : email}</span>
             <button onClick={() => supabase.auth.signOut()} className="shrink-0 py-1 underline hover:text-asfalto">
               Sair

@@ -29,7 +29,7 @@
   letter-spacing: -.03em;
 }
 
-.apresentacao button {
+.apresentacao button:where(:not(.botao-tema)) {
   min-height: 44px;
   padding: .5rem .875rem;
   border: 1px solid transparent;
@@ -73,8 +73,8 @@
   padding: .625rem 1rem;
   border: 1px solid var(--color-borda);
   border-radius: .875rem;
-  background: white;
-  color: #991b1b;
+  background: var(--color-white);
+  color: var(--color-red-800);
   font-size: .875rem;
 }
 
@@ -142,13 +142,13 @@
 /* Em cima da maquete o vidro precisa de mais branco para o texto ficar legível. */
 @supports (backdrop-filter: blur(20px)) or (-webkit-backdrop-filter: blur(20px)) {
   .vidro.apresentacao-painel {
-    background: rgba(255, 255, 255, .72);
+    background: var(--vidro-cheio);
   }
 }
 
 @media (prefers-reduced-transparency: reduce) {
   .vidro.apresentacao-painel {
-    background: #fff;
+    background: var(--vidro-liso);
   }
 }
 
@@ -180,7 +180,7 @@
 .apresentacao-leads small {
   font-size: .75rem;
   font-weight: 650;
-  color: #14532d;
+  color: var(--cor-enviado);
 }
 
 .apresentacao-fecho {

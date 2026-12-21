@@ -87,7 +87,7 @@ export function Api() {
           {exemplos(window.location.origin).map(([titulo, cmd]) => (
             <div key={titulo}>
               <p className="text-sm">{titulo}</p>
-              <pre className="mt-1 overflow-x-auto rounded-md bg-stone-900 p-3 text-xs text-stone-100">{cmd}</pre>
+              <pre className="mt-1 overflow-x-auto rounded-md border border-borda bg-[#16181b] p-3 text-xs text-[#f4f5f6]">{cmd}</pre>
             </div>
           ))}
         </div>
