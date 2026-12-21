@@ -1,0 +1,28 @@
+.rua-viva {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  isolation: isolate;
+  user-select: none;
+  touch-action: pan-y;
+  mask-image: linear-gradient(90deg, transparent, black 5%, black 95%, transparent);
+}
+.rua-viva > div, .rua-viva svg, .rua-viva canvas {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: pan-y;
+}
+.rua-viva > div { opacity: 0; pointer-events: none; }
+.rua-viva svg { font-family: 'Archivo Variable', sans-serif; transition: filter 600ms; }
+.rua-viva[data-noite=true] svg { filter: brightness(.68) saturate(.93) hue-rotate(-8deg); }
+.rua-viva[data-cena=true] > div { opacity: 1; pointer-events: auto; transition: opacity 250ms; }
+.rua-viva[data-cena=true] svg { opacity: 0; transition: opacity 250ms; }
+.rua-viva[data-estado=lojas] { cursor: grab; }
+.rua-viva[data-estado=lojas]:active { cursor: grabbing; }
+@media (prefers-reduced-motion: reduce) {
+  .rua-viva svg, .rua-viva > div { transition: none !important; }
+}
