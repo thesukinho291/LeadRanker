@@ -124,6 +124,9 @@ export function criarRotasLeads(deps: DepsLeads = { autenticar: autenticarPadrao
     }
 
     const editadosAgora = CAMPOS_CONTATO.filter((campo) => dados[campo] !== undefined)
+    if (editadosAgora.length && Array.isArray(lead.sugestoes)) {
+      valores.sugestoes = lead.sugestoes.filter((s) => !editadosAgora.some((campo) => campo === s?.campo))
+    }
     if (editadosAgora.length > 0 || dados.nome !== undefined) {
       const anteriores = Array.isArray(lead.editados) ? (lead.editados as string[]) : []
       const editados = [...new Set([...anteriores, ...editadosAgora])]

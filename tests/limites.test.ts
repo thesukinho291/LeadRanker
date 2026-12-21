@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { LIMITES, inicioDaHora, mensagemLimite, usarLimite } from '../server/limites'
+import { LIMITES, inicioDaHora, mensagemLimite, usarLimite, usarLimiteBuscaExterna } from '../server/limites'
 
 const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }))
 vi.mock('../server/db/servico', () => ({ clienteServico: () => ({ rpc }) }))
@@ -10,6 +10,19 @@ afterEach(() => {
 })
 
 describe('limites de uso', () => {
+  it('usa só o contador global atômico para a busca externa', async () => {
+    vi.stubEnv('LIMITE_BUSCA_DIA', '')
+    rpc.mockResolvedValueOnce({ data: true }).mockResolvedValueOnce({ data: false })
+    const agora = new Date('2026-12-17T02:59:59Z')
+    expect(await usarLimiteBuscaExterna(agora)).toBe(true)
+    vi.stubEnv('LIMITE_BUSCA_DIA', '10')
+    expect(await usarLimiteBuscaExterna(agora)).toBe(false)
+    expect(rpc.mock.calls).toEqual([
+      ['usar_limite_global', { p_tipo: 'tavily', p_dia: '2026-12-16', p_max: 30 }],
+      ['usar_limite_global', { p_tipo: 'tavily', p_dia: '2026-12-16', p_max: 10 }],
+    ])
+  })
+
   it('são 10 buscas, 60 análises e 60 envios por hora', () => {
     expect(LIMITES).toEqual({ busca: 10, analise: 60, envio: 60 })
   })

@@ -1,5 +1,40 @@
 import { describe, expect, it } from 'vitest'
-import { camposMudados, escolherLead, linkInstagram, linkSite, linkTelefone, type DadosEdicao } from '../../src/lib/leads'
+import { camposMudados, escolherLead, linkInstagram, linkSite, linkTelefone, motivosDasPartes, sugestoesDisponiveis, type DadosEdicao, type Sugestao } from '../../src/lib/leads'
+
+describe('motivosDasPartes', () => {
+  const lead = {
+    nota_partes: { falar: 24, combina: 20, funcionando: 13, confiaveis: 12, provisoria: false },
+    motivos: ['Tem telefone.', 'Combina com a oferta.', 'O site abre.', 'O mapa é recente.', 'Os dados têm boa confiança.', 'Possível rede.'],
+    rede: true,
+  }
+
+  it('mantém os motivos antigos quando as partes não estão no formato novo', () => {
+    expect(motivosDasPartes({ ...lead, nota_partes: { contato: 20 } })).toBeUndefined()
+  })
+
+  it('separa os motivos da atividade e da trava de rede', () => {
+    expect(motivosDasPartes(lead)).toEqual({
+      pontos: lead.nota_partes,
+      falar: ['Tem telefone.'], combina: ['Combina com a oferta.'],
+      funcionando: ['O site abre.', 'O mapa é recente.'],
+      confiaveis: ['Os dados têm boa confiança.'], outros: ['Possível rede.'],
+    })
+  })
+})
+
+describe('sugestoesDisponiveis', () => {
+  it('ignora fontes inseguras e campos preenchidos ou editados', () => {
+    const sugestao: Sugestao = { campo: 'site', valor: 'https://loja.example', link: 'https://loja.example/origem', titulo: 'Loja' }
+    const lead = { telefone: '11987654321', site: '', instagram: '', editados: ['instagram'] as const, sugestoes: [
+      sugestao,
+      { ...sugestao, link: 'javascript:alert(1)' },
+      { ...sugestao, campo: 'telefone' as const },
+      { ...sugestao, campo: 'instagram' as const },
+    ] }
+    expect(sugestoesDisponiveis(lead)).toEqual([sugestao])
+    expect(sugestoesDisponiveis({ ...lead, sugestoes: undefined })).toEqual([])
+  })
+})
 
 describe('escolherLead', () => {
   const lista = [{ id: 'a' }, { id: 'b' }]

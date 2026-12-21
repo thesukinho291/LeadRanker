@@ -42,13 +42,21 @@ export async function verificarLimite(ownerId: string, tipo: TipoLimite, agora =
   if (data !== true) return 'hora'
   if (tipo !== 'analise') return null
 
-  const valor = Number(process.env.LIMITE_IA_DIA)
-  const maximo = Number.isInteger(valor) && valor > 0 && valor <= 2_147_483_647 ? valor : 200
-  const global = await cliente.rpc('usar_limite_global', {
+  return await usarLimiteGlobal(tipo, agora, process.env.LIMITE_IA_DIA, 200) ? null : 'dia'
+}
+
+export function usarLimiteBuscaExterna(agora: Date): Promise<boolean> {
+  return usarLimiteGlobal('tavily', agora, process.env.LIMITE_BUSCA_DIA, 30)
+}
+
+async function usarLimiteGlobal(tipo: 'analise' | 'tavily', agora: Date, configurado: string | undefined, padrao: number): Promise<boolean> {
+  const valor = Number(configurado)
+  const maximo = Number.isInteger(valor) && valor > 0 && valor <= 2_147_483_647 ? valor : padrao
+  const global = await clienteServico().rpc('usar_limite_global', {
     p_tipo: tipo,
     p_dia: DIA.format(agora),
     p_max: maximo,
   })
   if (global.error) throw global.error
-  return global.data === true ? null : 'dia'
+  return global.data === true
 }

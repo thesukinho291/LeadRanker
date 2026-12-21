@@ -58,6 +58,20 @@ describe('montarLinhas', () => {
     expect((l.confianca as Record<string, { origem: string }>).telefone.origem).toBe('editado')
   })
 
+  it.each([false, true])('reaproveita a análise na busca repetida com analise_falhou=%s', (analiseFalhou) => {
+    const existente: LeadExistente = {
+      id: 'a1', osm_type: 'node', osm_id: 10, nome: 'Padaria Exemplo', telefone: '+551532321010', whatsapp: null,
+      site: '', instagram: '', endereco: '', lat: -23.5, lon: -47.45, editados: [], site_analise: null,
+      ia: {
+        combina: { nivel: 'alta', motivo: 'Faz pães artesanais.', prova: 'Pães artesanais' },
+        parece_ativa: 'sim', prova_ativa: 'Aberta de segunda a sábado', analise_falhou: analiseFalhou,
+      },
+    }
+    const [lead] = montarLinhas([empresa()], [existente], 'Sorocaba', 'padaria', agora)
+    expect(lead.nota_partes).toMatchObject({ combina: 30, funcionando: 12, provisoria: analiseFalhou })
+    expect(lead).not.toHaveProperty('ia')
+  })
+
   it('descarta o contato do site antigo quando o mapa troca o site', () => {
     const existente: LeadExistente = {
       id: 'a1', osm_type: 'node', osm_id: 10, nome: 'Padaria Exemplo', telefone: null,

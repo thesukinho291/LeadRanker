@@ -32,16 +32,17 @@ const digitos = (s: string) => s.replace(/\D/g, '')
 
 // A IA pode "completar" um telefone ou Instagram que não existe. Aqui a regra é simples:
 // só aceitamos se o número (ou o usuário) aparecer no material que mandamos para ela.
-export function descartarInventado(ia: ResultadoIa, material: string): ResultadoIa {
+export function descartarInventado(ia: ResultadoIa, origem: { dados: string; fatos: string; textos: string }): ResultadoIa {
   const r = { ...ia }
-  const normalizado = normalizarProva(material)
-  const temProva = (prova: string) => provaLonga(prova) && normalizado.includes(normalizarProva(prova))
-  if (r.combina.nivel === 'incerto' || !temProva(r.combina.prova)) {
+  const material = `${origem.dados}\n${origem.textos}`
+  const temProva = (prova: string, onde: string) => provaLonga(prova) && normalizarProva(onde).includes(normalizarProva(prova))
+  if (r.combina.nivel === 'incerto' || !temProva(r.combina.prova, `${origem.fatos}\n${material}`)) {
     r.combina = { nivel: 'incerto', motivo: 'Não achei prova suficiente de que combina com a oferta.', prova: '' }
   } else {
     r.combina = { ...r.combina, motivo: r.combina.motivo.trim().slice(0, 180) || 'O material indica que combina com a oferta.' }
   }
-  if (r.parece_ativa === 'incerto' || !temProva(r.prova_ativa)) {
+  // Se está aberta ou fechada, só um texto do site ou da busca pode dizer. Falta de site não prova nada.
+  if (r.parece_ativa === 'incerto' || !temProva(r.prova_ativa, origem.textos)) {
     r.parece_ativa = 'incerto'
     r.prova_ativa = ''
     r.motivo_ativa = 'Não achei prova suficiente sobre a atividade da empresa.'

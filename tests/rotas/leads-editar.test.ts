@@ -44,6 +44,21 @@ function patch(app: Hono<Ambiente>, corpo: unknown, id = ID) {
 }
 
 describe('PATCH /leads/:id', () => {
+  it('ao usar uma sugestão grava o contato, refaz a nota e limpa as sugestões do campo', async () => {
+    const fonte = { link: 'https://exemplo.com', titulo: 'Padaria Real' }
+    const site = { ...fonte, campo: 'site', valor: fonte.link }
+    const { app } = montar({ sugestoes: [
+      { ...fonte, campo: 'telefone', valor: '+5515998765432' },
+      { ...fonte, campo: 'telefone', valor: '+5515998765433' },
+      site,
+    ] })
+    const r = await patch(app, { telefone: '(15) 99876-5432' })
+    expect(r.status).toBe(200)
+    expect((await r.json()).lead).toMatchObject({
+      telefone: '+5515998765432', sugestoes: [site], editados: ['telefone'], nota: expect.any(Number),
+    })
+  })
+
   it('mudar a etapa para contatado preenche o último contato com agora', async () => {
     const { app, gravados } = montar()
     const r = await patch(app, { etapa: 'contatado' })

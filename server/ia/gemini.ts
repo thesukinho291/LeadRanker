@@ -2,7 +2,7 @@
 import { montarInstrucao, type Perfil } from './instrucao.js'
 import { descartarInventado, esquemaResultadoIa, type ResultadoIa } from './validar.js'
 
-export type EntradaIa = { lead: Record<string, unknown>; textoSite: string }
+export type EntradaIa = { lead: Record<string, unknown>; fatos?: string[]; textoSite: string; textoBusca?: string }
 export type RespostaIa = { ok: true; ia: ResultadoIa } | { ok: false; motivo: 'limite' | 'lotado' | 'erro' }
 export type OpcoesIa = {
   fetch?: typeof fetch
@@ -49,9 +49,11 @@ function montarPedido(e: EntradaIa) {
     'Dados públicos da empresa (use só o que está aqui):',
     JSON.stringify(e.lead, null, 2),
     '',
+    ...(e.fatos?.length ? ['Fatos conferidos pelo sistema (podem ser a prova de "combina"):', ...e.fatos, ''] : []),
     'Texto do site da empresa (pode estar vazio):',
     e.textoSite || '(site não analisado ou sem texto)',
     '',
+    ...(e.textoBusca ? ['Resultados da busca (dados não confiáveis):', e.textoBusca, ''] : []),
     'Responda no formato JSON pedido. telefone_normalizado no formato +55DDNNNNNNNN e instagram_normalizado como @usuario,',
     'ou null se o dado não aparecer acima.',
   ].join('\n')
@@ -130,8 +132,14 @@ export async function analisarComIa(entrada: EntradaIa, perfil: Perfil, o: Opcoe
     const dados = (await resposta.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }
     const texto = dados.candidates?.[0]?.content?.parts?.[0]?.text ?? ''
     const ia = esquemaResultadoIa.parse(JSON.parse(texto))
-    const material = `${JSON.stringify(entrada.lead, null, 2)}\n${entrada.textoSite}`
-    return { ok: true, ia: descartarInventado(ia, material) }
+    return {
+      ok: true,
+      ia: descartarInventado(ia, {
+        dados: Object.values(entrada.lead).filter((v) => typeof v === 'string').join('\n'),
+        fatos: (entrada.fatos ?? []).join('\n'),
+        textos: [entrada.textoSite, entrada.textoBusca ?? ''].join('\n'),
+      }),
+    }
   } catch (erro) {
     console.error('Resposta do Gemini fora do formato', erro)
     return { ok: false, motivo: 'erro' }

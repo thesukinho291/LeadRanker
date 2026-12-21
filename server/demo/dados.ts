@@ -58,7 +58,7 @@ function analiseIa(nome: string, nicho: string, nivel: ResultadoIa['combina']['n
     mensagem: texto,
     telefone_normalizado: null,
     instagram_normalizado: null,
-  }, atividade + '\n' + provaCombina)
+  }, { dados: '', fatos: provaCombina, textos: atividade })
 }
 
 export function dadosDaDemo(ownerId: string, origem: string, agora: Date): DadosDemo {

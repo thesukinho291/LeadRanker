@@ -2,6 +2,7 @@
 // Regras: busca repetida não mexe na etapa do funil, dado que a pessoa editou não é
 // sobrescrito pelo mapa, e lead com mesmo telefone/site/nome perto de outro é marcado como duplicado.
 import type { EmpresaBruta } from '../fontes/tipos.js'
+import { lerConclusoesIa } from '../ia/validar.js'
 import { calcularNota } from '../nota/calcularNota.js'
 import { avaliarConfianca } from '../qualidade/confianca.js'
 import { acharDuplicado } from '../qualidade/duplicados.js'
@@ -24,9 +25,10 @@ export type LeadExistente = {
   lon: number
   editados: string[]
   site_analise: AnaliseSite | null
+  ia?: unknown
 }
 
-const COLUNAS_EXISTENTE = 'id,osm_type,osm_id,nome,telefone,whatsapp,site,instagram,endereco,lat,lon,editados,site_analise'
+const COLUNAS_EXISTENTE = 'id,osm_type,osm_id,nome,telefone,whatsapp,site,instagram,endereco,lat,lon,editados,site_analise,ia'
 
 export function montarLinhas(
   empresas: EmpresaBruta[],
@@ -81,6 +83,8 @@ export function montarLinhas(
       editadoEm: emp.editadoEm,
       confianca,
       agora,
+      ia: lerConclusoesIa(antigo?.ia),
+      iaFalhou: (antigo?.ia as { analise_falhou?: boolean } | null)?.analise_falhou === true,
     })
 
     const outros = jaVistos.filter((v) => v.id !== antigo?.id)

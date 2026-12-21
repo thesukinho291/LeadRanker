@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
 import { criarAutenticar } from '../../server/auth/autenticar'
 import { criarRotasLeads } from '../../server/rotas/leads'
@@ -41,6 +41,7 @@ function montar(extra: Partial<DepsAnalise> = {}, mudancas: Lead = {}) {
     lerPerfil: async () => perfilCompleto,
     verificarLimite: async () => null,
     analisarSite: async () => analiseSite,
+    buscar: async () => ({ sugestoes: [], textoParaIa: '' }),
     analisarComIa: async () => ({
       ok: true,
       ia: {
@@ -62,6 +63,49 @@ function analisar(app: Hono<Ambiente>, id = 'l1', token = 'jwt-bom') {
 }
 
 describe('POST /leads/:id/analisar', () => {
+  it('busca em paralelo e guarda só sugestões de campos vazios e sem edição', async () => {
+    const fonte = { link: 'https://exemplo.com', titulo: 'Padaria Exemplo' }
+    const instagram = { ...fonte, campo: 'instagram' as const, valor: 'https://www.instagram.com/padaria/' }
+    const buscar = vi.fn<DepsAnalise['buscar']>(async () => ({
+      sugestoes: [instagram, { ...fonte, campo: 'telefone' as const, valor: '+5515998765432' }, { ...fonte, campo: 'site' as const, valor: fonte.link }],
+      textoParaIa: 'a'.repeat(10_000),
+    }))
+    let concluirSite!: (resultado: typeof analiseSite) => void
+    const sitePendente = new Promise<typeof analiseSite>((resolve) => { concluirSite = resolve })
+    const analisarSite = vi.fn(() => sitePendente)
+    const analisarComIa = vi.fn<DepsAnalise['analisarComIa']>(async () => ({ ok: false, motivo: 'erro' }))
+    const { app } = montar({ buscar, analisarSite, analisarComIa }, { telefone: null, editados: ['telefone'] })
+    const requisicao = analisar(app)
+    try {
+      await vi.waitFor(() => expect(buscar).toHaveBeenCalledTimes(1))
+      expect(analisarSite).toHaveBeenCalledTimes(1)
+    } finally {
+      concluirSite(analiseSite)
+    }
+    const { lead } = await (await requisicao).json()
+    expect(buscar.mock.calls[0]).toEqual([
+      { nome: 'Padaria Exemplo', nicho: 'padaria', cidade: 'Sorocaba', editados: ['telefone'] },
+      expect.any(Date),
+    ])
+    expect(lead).toMatchObject({ sugestoes: [instagram], instagram: '', telefone: null, site: leadBase.site })
+    expect(analisarComIa.mock.calls[0]?.[0]).toMatchObject({ textoBusca: 'a'.repeat(5_000) })
+  })
+
+  it('pula a busca com todos os contatos preenchidos e na demonstração', async () => {
+    const buscar = vi.fn(async () => ({ sugestoes: [], textoParaIa: '' }))
+    const { app } = montar({ buscar }, { instagram: '@padaria' })
+    expect((await analisar(app)).status).toBe(200)
+    expect((await analisar(montar({ buscar }).app, 'l1', 'jwt-demo')).status).toBe(200)
+    expect(buscar).not.toHaveBeenCalled()
+  })
+
+  it('continua a análise se a busca falhar', async () => {
+    const { app } = montar({ buscar: async () => { throw new Error('busca indisponível') } })
+    const { lead } = await (await analisar(app)).json()
+    expect(lead.sugestoes).toEqual([])
+    expect(lead.ia.combina.nivel).toBe('alta')
+  })
+
   it('analisa o site, usa a IA e salva a mensagem', async () => {
     const { app, atualizacoes } = montar()
     const r = await analisar(app)
