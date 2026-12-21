@@ -133,7 +133,15 @@ export function criarRotasCrmTeste(deps: DepsCrmTeste = depsPadrao) {
     const modo = await deps.banco.modo(conta)
 
     const responder = async (status: ContentfulStatusCode, json: object, repetido = false) => {
-      await deps.banco.registrar(conta, { idempotency_key: chave, evento, payload, assinatura_ok: assinaturaOk, repetido, status_respondido: status })
+      // Sem assinatura válida, qualquer um pode ter mandado: registra a tentativa, mas não o conteúdo.
+      await deps.banco.registrar(conta, {
+        idempotency_key: assinaturaOk ? chave : (chave?.slice(0, 100) ?? null),
+        evento: assinaturaOk ? evento : (evento?.slice(0, 100) ?? null),
+        payload: assinaturaOk ? payload : null,
+        assinatura_ok: assinaturaOk,
+        repetido,
+        status_respondido: status,
+      })
       return c.json(json, status)
     }
 

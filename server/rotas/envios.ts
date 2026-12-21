@@ -102,7 +102,7 @@ export async function enviarLeads(c: Context<Ambiente>, deps: DepsEnvios) {
       try {
         status = (await deps.entregar(e.id)).status
       } catch {
-        // fica pendente; o botão Reenviar resolve
+        // fica pendente; o agendador pega de novo depois de 5 minutos
       }
       return { lead_id: e.lead_id, envio_id: e.id, status }
     }),
@@ -148,7 +148,11 @@ export function criarRotasEnvios(deps: DepsEnvios = depsEnviosPadrao) {
       responderErro(c, 409, 'ja_entregue', 'Esse envio já foi entregue. Para mandar o lead de novo, use POST /api/leads/enviar com "forcar": true.')
     if (envio.status === 'enviado') return jaEntregue()
     if (!(await deps.usarLimite(ownerId))) return responderErro(c, 429, 'limite_atingido', mensagemLimite('envio', deps.agora()))
-    if ((await deps.repo.liberarParaReenvio(ownerId, id)) !== 'ok') return jaEntregue()
+    const liberado = await deps.repo.liberarParaReenvio(ownerId, id)
+    if (liberado === 'ja_entregue') return jaEntregue()
+    if (liberado === 'em_andamento') {
+      return responderErro(c, 409, 'em_andamento', 'Esse envio está sendo entregue agora. Atualize a página em alguns minutos.')
+    }
     const resultado = await deps.entregar(id)
     return c.json({ envio: await deps.repo.pegar(ownerId, id), resultado }, 202)
   })

@@ -8,6 +8,7 @@ import { daConta } from '../db/daConta.js'
 import { lerCorpoJson } from '../http/corpo.js'
 import { responderErro } from '../http/erro.js'
 import { validar } from '../http/validar.js'
+import { mensagemLimite, usarLimite } from '../limites.js'
 import type { Ambiente } from '../tipos.js'
 import { testarConexao, type ResultadoTeste } from '../webhook/entregar.js'
 
@@ -15,6 +16,8 @@ export type Integracao = { webhook_url: string; segredo: string }
 
 export type DepsIntegracao = {
   autenticar: MiddlewareHandler<Ambiente>
+  usarLimite: (ownerId: string, agora: Date) => Promise<boolean>
+  agora: () => Date
   banco: {
     pegar: (ownerId: string) => Promise<Integracao | null>
     salvar: (ownerId: string, valores: Partial<Integracao>) => Promise<Integracao>
@@ -25,6 +28,8 @@ export type DepsIntegracao = {
 
 const depsPadrao: DepsIntegracao = {
   autenticar: autenticarPadrao,
+  usarLimite: (ownerId, agora) => usarLimite(ownerId, 'envio', agora),
+  agora: () => new Date(),
   banco: {
     pegar: async (dono) => {
       const { data, error } = await daConta(dono).select('integracoes', 'webhook_url, segredo').maybeSingle()
@@ -87,6 +92,10 @@ export function criarRotasIntegracao(deps: DepsIntegracao = depsPadrao) {
   rotas.post('/testar', async (c) => {
     const i = await garantir(c)
     if (!i.webhook_url) return responderErro(c, 422, 'sem_webhook', 'Configure a URL do webhook antes de testar.')
+    const agora = deps.agora()
+    if (!(await deps.usarLimite(c.get('ownerId'), agora))) {
+      return responderErro(c, 429, 'limite_atingido', mensagemLimite('envio', agora))
+    }
     return c.json({ resultado: await deps.testar(i.webhook_url, i.segredo) })
   })
 

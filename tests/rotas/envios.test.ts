@@ -26,6 +26,7 @@ type Opcoes = {
   limite?: boolean
   resultado?: StatusEnvio
   envio?: DetalheEnvio | null
+  liberar?: 'ok' | 'ja_entregue' | 'em_andamento'
   tentativas?: Tentativa[]
 }
 
@@ -45,7 +46,7 @@ function montar(o: Opcoes = {}) {
     tentativas: async () => o.tentativas ?? [],
     liberarParaReenvio: async (_dono, id) => {
       liberados.push(id)
-      return 'ok'
+      return o.liberar ?? 'ok'
     },
   }
   const deps: DepsEnvios = {
@@ -183,6 +184,14 @@ describe('/envios', () => {
     const r = await montar({ envio: { ...envio, status: 'enviado' } }).app.request(`/envios/${E1}/reenviar`, post())
     expect(r.status).toBe(409)
     expect((await r.json()).erro.codigo).toBe('ja_entregue')
+  })
+
+  it('reenviar o que está sendo entregue agora dá 409 e não entrega duas vezes', async () => {
+    const { app, entregues } = montar({ envio: { ...envio, status: 'pendente' }, liberar: 'em_andamento' })
+    const r = await app.request(`/envios/${E1}/reenviar`, post())
+    expect(r.status).toBe(409)
+    expect((await r.json()).erro.codigo).toBe('em_andamento')
+    expect(entregues).toEqual([])
   })
 
   it('reenviar envio que não existe dá 404', async () => {

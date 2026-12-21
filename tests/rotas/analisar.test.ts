@@ -38,7 +38,7 @@ function montar(extra: Partial<DepsAnalise> = {}) {
   }
   const analise: DepsAnalise = {
     lerPerfil: async () => perfilCompleto,
-    usarLimite: async () => true,
+    verificarLimite: async () => null,
     analisarSite: async () => analiseSite,
     analisarComIa: async () => ({
       ok: true,
@@ -103,9 +103,15 @@ describe('POST /leads/:id/analisar', () => {
   })
 
   it('passou do limite de análises responde 429', async () => {
-    const r = await analisar(montar({ usarLimite: async () => false }).app)
+    const r = await analisar(montar({ verificarLimite: async () => 'hora' }).app)
     expect(r.status).toBe(429)
-    expect((await r.json()).erro.codigo).toBe('limite_atingido')
+    expect((await r.json()).erro).toMatchObject({ codigo: 'limite_atingido', mensagem: expect.stringContaining('por hora') })
+  })
+
+  it('avisa quando o teto diário de IA do app acaba', async () => {
+    const r = await analisar(montar({ verificarLimite: async () => 'dia' }).app)
+    expect(r.status).toBe(429)
+    expect((await r.json()).erro).toMatchObject({ codigo: 'limite_atingido', mensagem: expect.stringContaining('limite diário') })
   })
 
   it('na demonstração devolve o lead como está, sem chamar a IA', async () => {

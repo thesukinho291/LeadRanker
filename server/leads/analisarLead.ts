@@ -3,7 +3,7 @@
 import { analisarComIa as analisarComIaPadrao, type EntradaIa, type RespostaIa } from '../ia/gemini.js'
 import type { Perfil } from '../ia/instrucao.js'
 import { daConta } from '../db/daConta.js'
-import { usarLimite as usarLimitePadrao } from '../limites.js'
+import { verificarLimite, type PeriodoLimite } from '../limites.js'
 import { calcularNota } from '../nota/calcularNota.js'
 import { mensagemPadrao } from '../nota/mensagemPadrao.js'
 import { avaliarConfianca } from '../qualidade/confianca.js'
@@ -12,7 +12,7 @@ import type { Lead } from './repositorio.js'
 
 export type DepsAnalise = {
   lerPerfil: (ownerId: string) => Promise<Perfil | null>
-  usarLimite: (ownerId: string) => Promise<boolean>
+  verificarLimite: (ownerId: string, agora: Date) => Promise<PeriodoLimite | null>
   analisarSite: (site: string) => Promise<AnaliseSite>
   analisarComIa: (entrada: EntradaIa, perfil: Perfil) => Promise<RespostaIa>
   agora: () => Date
@@ -28,7 +28,7 @@ export async function lerPerfil(ownerId: string): Promise<Perfil | null> {
 
 export const depsAnalisePadrao: DepsAnalise = {
   lerPerfil,
-  usarLimite: (ownerId) => usarLimitePadrao(ownerId, 'analise'),
+  verificarLimite: (ownerId, agora) => verificarLimite(ownerId, 'analise', agora),
   analisarSite: (site) => analisarSitePadrao(site),
   analisarComIa: (entrada, perfil) => analisarComIaPadrao(entrada, perfil),
   agora: () => new Date(),

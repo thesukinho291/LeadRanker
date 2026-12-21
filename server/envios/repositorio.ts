@@ -33,7 +33,7 @@ export type RepositorioEnvios = {
   listar(ownerId: string, filtros: { status?: StatusEnvio; lead_id?: string }): Promise<EnvioResumo[]>
   pegar(ownerId: string, id: string): Promise<DetalheEnvio | null>
   tentativas(ownerId: string, envioId: string): Promise<Tentativa[]>
-  liberarParaReenvio(ownerId: string, id: string): Promise<'ok' | 'ja_entregue' | 'nao_encontrado'>
+  liberarParaReenvio(ownerId: string, id: string): Promise<'ok' | 'ja_entregue' | 'em_andamento'>
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -44,6 +44,10 @@ type Linha = Record<string, unknown> & { leads?: { nome: string } | null }
 function achatar({ leads, ...resto }: Linha) {
   return { ...resto, lead_nome: leads?.nome ?? null } as unknown as DetalheEnvio
 }
+
+// Depois disso, um envio 'pendente' foi interrompido (a função da Vercel dura no máximo 60 s).
+// É o mesmo prazo da função pegar_envios_vencidos, na migração 0007.
+const INTERROMPIDO_MS = 5 * 60 * 1000
 
 export const repositorioEnvios: RepositorioEnvios = {
   async leadsDaConta(ownerId, ids) {
@@ -89,12 +93,17 @@ export const repositorioEnvios: RepositorioEnvios = {
     return data as unknown as Tentativa[]
   },
   async liberarParaReenvio(ownerId, id) {
+    const agora = Date.now()
     const { data, error } = await daConta(ownerId)
-      .update('envios', { status: 'pendente', proxima_tentativa_em: null })
+      .update('envios', { status: 'pendente', proxima_tentativa_em: null, reservado_em: new Date(agora).toISOString() })
       .eq('id', id)
       .neq('status', 'enviado')
+      .or(`status.neq.pendente,reservado_em.lt.${new Date(agora - INTERROMPIDO_MS).toISOString()}`)
       .select('id')
     if (error) throw error
-    return (data ?? []).length > 0 ? 'ok' : 'ja_entregue'
+    if ((data ?? []).length > 0) return 'ok'
+    const { data: atual, error: e2 } = await daConta(ownerId).select('envios', 'status').eq('id', id).maybeSingle()
+    if (e2) throw e2
+    return (atual as { status: string } | null)?.status === 'enviado' ? 'ja_entregue' : 'em_andamento'
   },
 }

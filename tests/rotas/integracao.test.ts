@@ -9,13 +9,18 @@ const autenticar = criarAutenticar({
   validarChave: async () => null,
 })
 
-function montar(inicial?: Integracao) {
+function montar(inicial?: Integracao, limite = true) {
   const banco = new Map<string, Integracao>()
   if (inicial) banco.set('u1', inicial)
   const testes: Array<[string, string]> = []
   let n = 0
   const deps: DepsIntegracao = {
     autenticar,
+    usarLimite: async (dono) => {
+      expect(dono).toBe('u1')
+      return limite
+    },
+    agora: () => new Date('2026-12-16T14:37:12Z'),
     banco: {
       pegar: async (dono) => banco.get(dono) ?? null,
       salvar: async (dono, valores) => {
@@ -98,5 +103,21 @@ describe('/integracao', () => {
     expect(r.status).toBe(200)
     expect((await r.json()).resultado).toEqual({ status: 200, duracaoMs: 42, resposta: '{"recebido":true}' })
     expect(testes).toEqual([['https://meu-crm.com/webhook', 's1']])
+  })
+
+  it('POST /testar sem URL avisa e não gasta o limite', async () => {
+    const { app } = montar({ webhook_url: '', segredo: 's1' }, false)
+    expect((await app.request('/integracao/testar', como('dono', 'POST'))).status).toBe(422)
+  })
+
+  it('POST /testar bloqueia o ping quando acaba o limite de envios da conta', async () => {
+    const { app, testes } = montar(undefined, false)
+    const r = await app.request('/integracao/testar', como('dono', 'POST'))
+    expect(r.status).toBe(429)
+    expect((await r.json()).erro).toEqual({
+      codigo: 'limite_atingido',
+      mensagem: 'Você chegou ao limite de 60 envios por hora. Tente de novo às 12:00.',
+    })
+    expect(testes).toEqual([])
   })
 })

@@ -109,6 +109,14 @@ describe('POST /crm-teste/:conta/webhook', () => {
     expect(registros[0]).toMatchObject({ assinatura_ok: false, status_respondido: 401 })
   })
 
+  it('assinatura errada: não guarda o conteúdo de quem não provou ser o dono', async () => {
+    const { app, registros } = montar('aceitar')
+    await webhook(app, { segredo: 'outro', chave: 'x'.repeat(5000), evento: 'y'.repeat(5000) })
+    expect(registros[0].payload).toBeNull()
+    expect(registros[0].idempotency_key).toHaveLength(100)
+    expect(registros[0].evento).toHaveLength(100)
+  })
+
   it('conta que não existe: 404', async () => {
     expect((await webhook(montar().app, { conta: OUTRA })).status).toBe(404)
     expect((await webhook(montar().app, { conta: 'nao-e-id' })).status).toBe(404)

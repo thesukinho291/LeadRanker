@@ -162,8 +162,10 @@ export function criarRotasLeads(deps: DepsLeads = { autenticar: autenticarPadrao
     if (!perfilCompleto(perfil)) {
       return responderErro(c, 422, 'perfil_incompleto', "Preencha 'Meu perfil' antes de analisar com IA.")
     }
-    if (!(await analise.usarLimite(ownerId))) {
-      return responderErro(c, 429, 'limite_atingido', mensagemLimite('analise', analise.agora()))
+    const agora = analise.agora()
+    const limite = await analise.verificarLimite(ownerId, agora)
+    if (limite) {
+      return responderErro(c, 429, 'limite_atingido', mensagemLimite('analise', agora, limite))
     }
 
     const { valores, avisoIa } = await analisarLead(lead, perfil, analise)

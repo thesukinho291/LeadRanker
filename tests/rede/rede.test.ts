@@ -6,11 +6,13 @@ const publico = async () => ['93.184.216.34']
 const opcoes = { timeoutMs: 1000, maxBytes: 1024 * 1024, maxRedirects: 3 }
 
 describe('enderecoBloqueado', () => {
-  it.each(['127.0.0.1', '10.0.0.5', '192.168.0.1', '172.16.3.4', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', '::ffff:127.0.0.1', 'fd00::1', 'fe80::1'])(
+  it.each(['127.0.0.1', '10.0.0.5', '192.168.0.1', '172.16.3.4', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', '::ffff:127.0.0.1', 'fd00::1', 'fe80::1',
+    // O mesmo 127.0.0.1 escrito de outros jeitos, túneis que escondem um IPv4 e faixas reservadas.
+    '::ffff:7f00:1', '0:0:0:0:0:ffff:7f00:1', '64:ff9b::7f00:1', '2002:7f00:1::', '2001::1', '100::1', '2001:db8::1', 'fe80::1%eth0', '::', 'fec0::1', 'ff02::1', '192.0.2.1', '198.51.100.1', '203.0.113.1', '192.0.0.1', '198.18.0.1', '224.0.0.1', '255.255.255.255', '::ffff:0:127.0.0.1', 'texto'])(
     'bloqueia %s',
     (ip) => expect(enderecoBloqueado(ip)).toBe(true),
   )
-  it.each(['8.8.8.8', '93.184.216.34', '2606:4700::1111'])('libera %s', (ip) => expect(enderecoBloqueado(ip)).toBe(false))
+  it.each(['8.8.8.8', '93.184.216.34', '2606:4700::1111', '::ffff:8.8.8.8', '2001:4860:4860::8888'])('libera %s', (ip) => expect(enderecoBloqueado(ip)).toBe(false))
 })
 
 describe('buscarSeguro', () => {
@@ -21,6 +23,10 @@ describe('buscarSeguro', () => {
   it('recusa host que resolve para endereço interno', async () => {
     const resolver = async () => ['10.1.2.3']
     await expect(buscarSeguro('https://interno.exemplo', opcoes, { resolver, fetch: fetch })).rejects.toBeInstanceOf(UrlRecusada)
+  })
+
+  it('recusa 127.0.0.1 escondido dentro de um IPv6 na URL', async () => {
+    await expect(buscarSeguro('http://[::ffff:127.0.0.1]/', opcoes, { resolver: publico, fetch: async () => new Response('segredo') })).rejects.toBeInstanceOf(UrlRecusada)
   })
 
   it('recusa redirecionamento para endereço interno', async () => {
