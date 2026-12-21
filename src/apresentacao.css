@@ -7,8 +7,6 @@
   position: fixed;
   z-index: 2;
   inset: calc(.75rem + env(safe-area-inset-top, 0px)) var(--margem) auto;
-  max-width: 75rem;
-  margin-inline: auto;
 }
 
 .apresentacao-menu,
@@ -205,6 +203,13 @@
 }
 
 @media (width < 768px) {
+  /* A foto vai de ponta a ponta: assim não aparece o corte dela. */
+  .apresentacao-imagem {
+    width: 100vw;
+    max-width: none;
+    margin-inline: calc(-1 * var(--margem));
+  }
+
   .apresentacao .apresentacao-entrar {
     display: none;
   }
