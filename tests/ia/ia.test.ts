@@ -1,9 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { montarInstrucao, type Perfil } from '../../server/ia/instrucao'
-import { analisarComIa } from '../../server/ia/gemini'
+import { analisarComIa as analisar, type OpcoesIa } from '../../server/ia/gemini'
 import { descartarInventado, type ResultadoIa } from '../../server/ia/validar'
 
 const perfil: Perfil = { nome: 'Ana', empresa: '', oferta: 'fotos de produto', cidade: 'Campinas', exemplosTexto: '' }
+
+function analisarComIa(entrada: Parameters<typeof analisar>[0], perfil: Perfil, opcoes: OpcoesIa) {
+  return analisar(entrada, perfil, { cloudflare: null, modelo: 'principal', ...opcoes })
+}
 
 const ia: ResultadoIa = {
   resumo: 'Padaria no centro.',
@@ -24,6 +28,158 @@ const entrada = {
 function respostaGemini(texto: string) {
   return Response.json({ candidates: [{ content: { parts: [{ text: texto }] } }] })
 }
+
+describe('Cloudflare como reserva', () => {
+  const cloudflare = { accountId: 'conta-de-teste', token: 'token-de-teste' }
+  const sucesso = (response: unknown = ia) => Response.json({ success: true, result: { response } })
+
+  function simular(...respostas: Array<() => Response>) {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => {
+      const responder = respostas.shift()
+      if (!responder) throw new Error('Chamada inesperada')
+      return responder()
+    })
+    const esperar = vi.fn(async (_ms: number) => {})
+    return { fetch, esperar, chave: 'k', cloudflare }
+  }
+
+  it.each([503, 429])('usa a reserva logo após os dois Gemini retornarem %i', async (status) => {
+    const falha = () => new Response(null, { status })
+    const opcoes = simular(falha, falha, sucesso)
+    expect(await analisarComIa(entrada, perfil, opcoes)).toEqual({ ok: true, ia })
+    expect(opcoes.fetch.mock.calls.map(([url]) => new URL(String(url)).hostname)).toEqual([
+      'generativelanguage.googleapis.com', 'generativelanguage.googleapis.com', 'api.cloudflare.com',
+    ])
+    expect(opcoes.esperar).not.toHaveBeenCalled()
+  })
+
+  it.each([() => respostaGemini('{'), () => new Response(null, { status: 403 })])(
+    'usa a reserva em erro do Gemini e aceita resposta em texto', async (falha) => {
+      const opcoes = simular(falha, () => sucesso(JSON.stringify(ia)))
+      expect(await analisarComIa(entrada, perfil, opcoes)).toEqual({ ok: true, ia })
+      expect(opcoes.fetch).toHaveBeenCalledTimes(2)
+    },
+  )
+
+  it('sem chave do Gemini, usa a reserva e descarta telefone inventado', async () => {
+    const opcoes = simular(() => sucesso({ ...ia, telefone_normalizado: '+5515911112222' }))
+    expect(await analisarComIa(entrada, perfil, { ...opcoes, chave: '' })).toEqual({
+      ok: true, ia: { ...ia, telefone_normalizado: null },
+    })
+    expect(opcoes.fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('não usa a reserva se o Gemini respondeu certo ou falta parte da configuração', async () => {
+    const opcoes = simular(() => respostaGemini(JSON.stringify(ia)))
+    expect(await analisarComIa(entrada, perfil, opcoes)).toEqual({ ok: true, ia })
+    expect(opcoes.fetch).toHaveBeenCalledTimes(1)
+    for (const incompleta of [{ ...cloudflare, accountId: '' }, { ...cloudflare, token: '' }]) {
+      const semReserva = simular()
+      expect(await analisarComIa(entrada, perfil, { ...semReserva, cloudflare: incompleta, chave: '' })).toEqual({
+        ok: false, motivo: 'erro',
+      })
+      expect(semReserva.fetch).not.toHaveBeenCalled()
+    }
+  })
+
+  it.each([[3036, 'limite'], [3040, 'lotado']])('registra 429/%i como %s sem mostrar dados da conta', async (code, motivo) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const opcoes = simular(() => Response.json({ success: false, errors: [{ code, message: cloudflare.token }] }, { status: 429 }))
+      expect(await analisarComIa(entrada, perfil, { ...opcoes, chave: '' })).toEqual({ ok: false, motivo: 'erro' })
+      const registros = JSON.stringify(log.mock.calls)
+      for (const valor of [429, code, motivo]) expect(registros).toContain(String(valor))
+      for (const valor of [cloudflare.token, cloudflare.accountId, 'https://', entrada.textoSite]) {
+        expect(registros).not.toContain(valor)
+      }
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  it('retoma a segunda rodada se a reserva falhar', async () => {
+    const lotado = () => new Response(null, { status: 503 })
+    const opcoes = simular(lotado, lotado, lotado, () => respostaGemini(JSON.stringify(ia)))
+    expect(await analisarComIa(entrada, perfil, opcoes)).toEqual({ ok: true, ia })
+    expect(opcoes.fetch.mock.calls.map(([url]) => new URL(String(url)).hostname)).toEqual([
+      'generativelanguage.googleapis.com', 'generativelanguage.googleapis.com', 'api.cloudflare.com',
+      'generativelanguage.googleapis.com',
+    ])
+    expect(opcoes.esperar.mock.calls).toEqual([[2000]])
+  })
+
+  it('com as duas IAs sem cota, avisa o limite do Gemini', async () => {
+    const semCota = () => new Response(null, { status: 429 })
+    const opcoes = simular(semCota, semCota, () => Response.json({ errors: [{ code: 3040 }] }, { status: 429 }))
+    expect(await analisarComIa(entrada, perfil, opcoes)).toEqual({ ok: false, motivo: 'limite' })
+    expect(opcoes.fetch).toHaveBeenCalledTimes(3)
+    expect(opcoes.esperar).not.toHaveBeenCalled()
+  })
+
+  // Formato que a API devolveu de verdade com o gpt-oss: igual ao da OpenAI, dentro de result.
+  it('lê a resposta que vem em choices', async () => {
+    const opcoes = simular(() => Response.json({
+      success: true, errors: [], result: { choices: [{ message: { role: 'assistant', content: JSON.stringify(ia) }, finish_reason: 'stop' }] },
+    }))
+    expect(await analisarComIa(entrada, perfil, { ...opcoes, chave: '' })).toEqual({ ok: true, ia })
+  })
+
+  it('segue tentando se um Gemini está lotado e o outro no limite', async () => {
+    const http = (status: number) => () => new Response(null, { status })
+    const opcoes = simular(http(503), http(429), http(503), () => respostaGemini(JSON.stringify(ia)))
+    expect(await analisarComIa(entrada, perfil, opcoes)).toEqual({ ok: true, ia })
+    expect(opcoes.fetch).toHaveBeenCalledTimes(4)
+  })
+
+  it('registra o modelo e o motivo quando o Gemini recusa o pedido', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const opcoes = simular(() => new Response('API key not valid', { status: 400 }))
+      await analisarComIa(entrada, perfil, { ...opcoes, cloudflare: null })
+      const registros = JSON.stringify(log.mock.calls)
+      for (const valor of ['principal', '400', 'API key not valid']) expect(registros).toContain(valor)
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  it('reserva 15 s no prazo e envia o mesmo pedido no formato da Cloudflare', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
+    let tempo = 0
+    const limites: number[] = []
+    timeout.mockImplementation((ms) => {
+      limites.push(ms)
+      return new AbortController().signal
+    })
+    try {
+      const lento = () => {
+        tempo += limites.at(-1)!
+        return new Response(null, { status: 503 })
+      }
+      const opcoes = simular(lento, lento, sucesso)
+      expect(await analisarComIa(entrada, perfil, { ...opcoes, agora: () => tempo })).toEqual({ ok: true, ia })
+      expect(limites).toEqual([20_000, 10_000, 15_000])
+      const [, gemini] = opcoes.fetch.mock.calls[0]
+      const [url, init] = opcoes.fetch.mock.calls[2]
+      expect(url).toBe('https://api.cloudflare.com/client/v4/accounts/conta-de-teste/ai/run/@cf/openai/gpt-oss-120b')
+      expect(new Headers(init?.headers).get('Authorization')).toBe(`Bearer ${cloudflare.token}`)
+      expect(String(init?.body)).not.toContain(cloudflare.token)
+      const pedido = JSON.parse(String(gemini?.body))
+      expect(JSON.parse(String(init?.body))).toMatchObject({
+        messages: [
+          { role: 'system', content: pedido.systemInstruction.parts[0].text },
+          { role: 'user', content: pedido.contents[0].parts[0].text },
+        ],
+        response_format: { type: 'json_schema', json_schema: { type: 'object', properties: {
+          telefone_normalizado: { type: ['string', 'null'] },
+        } } },
+        max_tokens: 2500, reasoning_effort: 'low', temperature: 0.7, options: { rejectIfBusy: true },
+      })
+    } finally {
+      timeout.mockRestore()
+    }
+  })
+})
 
 describe('montarInstrucao', () => {
   it('troca os campos do perfil e marca os vazios', () => {

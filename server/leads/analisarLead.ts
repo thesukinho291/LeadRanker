@@ -50,7 +50,7 @@ export function perfilCompleto(p: Perfil | null): p is Perfil {
 
 const AVISO_IA = {
   limite: 'Não consegui usar a IA agora (limite do plano grátis).',
-  lotado: 'A IA do Google está lotada agora. Tente de novo em alguns minutos.',
+  lotado: 'A IA está lotada agora. Tente de novo em alguns minutos.',
   erro: 'Não consegui usar a IA agora.',
 }
 

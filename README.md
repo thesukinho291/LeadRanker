@@ -18,7 +18,7 @@ A API do Google Places é paga e raspar o Google Maps não é uma opção. O Ope
 
 ## O que a IA faz e o que ela não faz
 
-A IA (Gemini) só escreve a mensagem de abordagem. Ela recebe os dados públicos da empresa e o meu perfil (nome, o que eu ofereço, onde atendo) e escreve um texto curto no meu jeito.
+A IA usa o Gemini para avaliar a empresa e escrever a mensagem de abordagem, com o Cloudflare Workers AI como reserva opcional. Ela recebe os dados públicos da empresa e o meu perfil (nome, o que eu ofereço, onde atendo) e escreve um texto curto no meu jeito.
 
 Ela não busca empresas, não dá a nota e não inventa telefone, site ou endereço. A busca e a nota são código normal, e dá para ler em `server/`. A mensagem também não sai sozinha: o botão abre o WhatsApp com o texto pronto e quem aperta enviar sou eu.
 
@@ -112,7 +112,7 @@ npm run dev
 
 As tabelas estão em `supabase/migrations/`. Os testes rodam com `npm test`.
 
-Feito com React, Vite, Tailwind, Hono (a API, numa função da Vercel), Supabase (banco e login) e Gemini.
+Feito com React, Vite, Tailwind, Hono (a API, numa função da Vercel), Supabase (banco e login), Gemini e Cloudflare Workers AI (reserva ativada com `CLOUDFLARE_ACCOUNT_ID` e `CLOUDFLARE_API_TOKEN`).
 
 ## A versão antiga
 

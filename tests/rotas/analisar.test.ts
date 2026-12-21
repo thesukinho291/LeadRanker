@@ -133,7 +133,7 @@ describe('POST /leads/:id/analisar', () => {
   it('com a IA lotada, avisa que é para tentar de novo em alguns minutos', async () => {
     const { app } = montar({ analisarComIa: async () => ({ ok: false, motivo: 'lotado' }) })
     const corpo = await (await analisar(app)).json()
-    expect(corpo.avisoIa).toBe('A IA do Google está lotada agora. Tente de novo em alguns minutos. Usei a mensagem padrão.')
+    expect(corpo.avisoIa).toBe('A IA está lotada agora. Tente de novo em alguns minutos. Usei a mensagem padrão.')
   })
 
   it('sem perfil preenchido responde 422', async () => {
@@ -175,7 +175,7 @@ describe('POST /leads/:id/analisar', () => {
     const m = montar({ analisarComIa: async () => ({ ok: false, motivo: 'lotado' }) }, { mensagem: 'Escrevi à mão.' })
     const corpo = await (await analisar(m.app)).json()
     expect(corpo.lead.mensagem).toBe('Escrevi à mão.')
-    expect(corpo.avisoIa).toBe('A IA do Google está lotada agora. Tente de novo em alguns minutos. Mantive a mensagem que já estava.')
+    expect(corpo.avisoIa).toBe('A IA está lotada agora. Tente de novo em alguns minutos. Mantive a mensagem que já estava.')
   })
 
   it('avisa quando o teto diário de IA do app acaba', async () => {

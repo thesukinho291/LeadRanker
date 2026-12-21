@@ -1,4 +1,5 @@
-// Chamada ao Gemini para avaliar o lead e escrever a mensagem.
+// Avalia o lead e escreve a mensagem, com uma IA de reserva.
+import { analisarComCloudflare, type ConfigCloudflare } from './cloudflare.js'
 import { montarInstrucao, type Perfil } from './instrucao.js'
 import { descartarInventado, esquemaResultadoIa, type ResultadoIa } from './validar.js'
 
@@ -12,6 +13,7 @@ export type OpcoesIa = {
   esperar?: (ms: number) => Promise<void>
   agora?: () => number
   prazoMs?: number
+  cloudflare?: ConfigCloudflare | null
 }
 
 // Respostas que querem dizer "o Google está cheio agora, tente daqui a pouco".
@@ -20,28 +22,34 @@ const ESPERAS_ENTRE_RODADAS = [2000, 4000]
 const PRAZO_TOTAL_MS = 45_000
 const TEMPO_POR_CHAMADA_MS = 20_000
 const TEMPO_MINIMO_MS = 5000
+const TEMPO_CLOUDFLARE_MS = 15_000
 
-const esquemaResposta = {
-  type: 'OBJECT',
-  properties: {
-    resumo: { type: 'STRING' },
-    parece_ativa: { type: 'STRING', enum: ['sim', 'nao', 'incerto'] },
-    motivo_ativa: { type: 'STRING' },
-    prova_ativa: { type: 'STRING' },
-    combina: {
-      type: 'OBJECT',
-      properties: {
-        nivel: { type: 'STRING', enum: ['alta', 'media', 'baixa', 'incerto'] },
-        motivo: { type: 'STRING' },
-        prova: { type: 'STRING' },
+const montarEsquemaResposta = (gemini: boolean) => {
+  const objeto = gemini ? 'OBJECT' : 'object'
+  const texto = gemini ? 'STRING' : 'string'
+  const contato = gemini ? { type: texto, nullable: true } : { type: ['string', 'null'] }
+  return {
+    type: objeto,
+    properties: {
+      resumo: { type: texto },
+      parece_ativa: { type: texto, enum: ['sim', 'nao', 'incerto'] },
+      motivo_ativa: { type: texto },
+      prova_ativa: { type: texto },
+      combina: {
+        type: objeto,
+        properties: {
+          nivel: { type: texto, enum: ['alta', 'media', 'baixa', 'incerto'] },
+          motivo: { type: texto },
+          prova: { type: texto },
+        },
+        required: ['nivel', 'motivo', 'prova'],
       },
-      required: ['nivel', 'motivo', 'prova'],
+      mensagem: { type: texto },
+      telefone_normalizado: contato,
+      instagram_normalizado: contato,
     },
-    mensagem: { type: 'STRING' },
-    telefone_normalizado: { type: 'STRING', nullable: true },
-    instagram_normalizado: { type: 'STRING', nullable: true },
-  },
-  required: ['resumo', 'parece_ativa', 'motivo_ativa', 'prova_ativa', 'combina', 'mensagem', 'telefone_normalizado', 'instagram_normalizado'],
+    required: ['resumo', 'parece_ativa', 'motivo_ativa', 'prova_ativa', 'combina', 'mensagem', 'telefone_normalizado', 'instagram_normalizado'],
+  }
 }
 
 function montarPedido(e: EntradaIa) {
@@ -59,89 +67,126 @@ function montarPedido(e: EntradaIa) {
   ].join('\n')
 }
 
-export async function analisarComIa(entrada: EntradaIa, perfil: Perfil, o: OpcoesIa = {}): Promise<RespostaIa> {
-  const chave = o.chave ?? process.env.GEMINI_API_KEY ?? ''
-  const principal = o.modelo ?? process.env.GEMINI_MODELO ?? 'gemini-flash-latest'
-  const reserva = o.modeloReserva ?? 'gemini-flash-lite-latest'
-  const f = o.fetch ?? fetch
-  if (!chave) return { ok: false, motivo: 'erro' }
-
-  const corpo = JSON.stringify({
-    systemInstruction: { parts: [{ text: montarInstrucao(perfil) }] },
-    contents: [{ role: 'user', parts: [{ text: montarPedido(entrada) }] }],
-    generationConfig: { responseMimeType: 'application/json', responseSchema: esquemaResposta, temperature: 0.7 },
+function validarResultado(resposta: unknown, entrada: EntradaIa): ResultadoIa {
+  const dados: unknown = typeof resposta === 'string' ? JSON.parse(resposta) : resposta
+  return descartarInventado(esquemaResultadoIa.parse(dados), {
+    dados: Object.values(entrada.lead).filter((v) => typeof v === 'string').join('\n'),
+    fatos: (entrada.fatos ?? []).join('\n'),
+    textos: [entrada.textoSite, entrada.textoBusca ?? ''].join('\n'),
   })
+}
 
-  // O plano grátis fica "lotado" (503) ou lento quando o Google está cheio. Isso costuma passar em segundos.
-  // Então: tenta o principal e o reserva; se os dois falharem, espera um pouco e faz outra rodada (até 3).
-  // Tudo cabe num prazo total, porque a função na Vercel tem 60 s e a análise do site também gasta tempo.
-  const esperar = o.esperar ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
-  const agora = o.agora ?? Date.now
-  const fim = agora() + (o.prazoMs ?? PRAZO_TOTAL_MS)
-  const modelos = [...new Set([principal, reserva])]
-
-  let resposta: Response | null = null
-  let lotou = false
-  rodadas: for (let rodada = 0; rodada < ESPERAS_ENTRE_RODADAS.length + 1; rodada++) {
-    if (rodada > 0) {
-      if (fim - agora() < ESPERAS_ENTRE_RODADAS[rodada - 1] + TEMPO_MINIMO_MS) break
-      await esperar(ESPERAS_ENTRE_RODADAS[rodada - 1])
-    }
-    let todosNoLimite = true
-    for (const modelo of modelos) {
-      const resta = fim - agora()
-      if (resta < TEMPO_MINIMO_MS) break rodadas
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`
-      try {
-        resposta = await f(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': chave },
-          body: corpo,
-          signal: AbortSignal.timeout(Math.min(TEMPO_POR_CHAMADA_MS, resta)),
-        })
-      } catch (erro) {
-        console.error(`Gemini (${modelo}) não respondeu`, erro)
-        resposta = null
-        lotou = true
-        todosNoLimite = false
-        continue
-      }
-      if (resposta.status === 429) {
-        // Cada modelo tem a própria cota: vale tentar o próximo.
-        console.error(`Gemini (${modelo}) no limite do plano grátis (429)`)
-        continue
-      }
-      todosNoLimite = false
-      if (!LOTADO.has(resposta.status)) break rodadas
-      console.error(`Gemini (${modelo}) lotado (${resposta.status})`)
-      lotou = true
-    }
-    // Limite do plano não volta em segundos: não adianta esperar.
-    if (todosNoLimite) break
+async function chamarGemini(
+  f: typeof fetch,
+  chave: string,
+  modelo: string,
+  corpo: string,
+  sinal: AbortSignal,
+  validar: (resposta: unknown) => ResultadoIa,
+  temReserva: boolean,
+): Promise<RespostaIa> {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`
+  let resposta: Response
+  try {
+    resposta = await f(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': chave },
+      body: corpo,
+      signal: sinal,
+    })
+  } catch (erro) {
+    console.error(`Gemini (${modelo}) não respondeu`, erro)
+    return { ok: false, motivo: 'lotado' }
   }
 
-  if (!resposta) return { ok: false, motivo: lotou ? 'lotado' : 'erro' }
-  if (resposta.status === 429) return { ok: false, motivo: 'limite' }
-  if (LOTADO.has(resposta.status)) return { ok: false, motivo: 'lotado' }
   if (!resposta.ok) {
-    console.error('Gemini respondeu', resposta.status, (await resposta.text()).slice(0, 500))
-    return { ok: false, motivo: 'erro' }
+    const detalhe = (await resposta.text().catch(() => '')).slice(0, 500)
+    console.error(`Gemini (${modelo}) respondeu`, resposta.status, detalhe)
+    if (resposta.status === 429) return { ok: false, motivo: 'limite' }
+    return { ok: false, motivo: LOTADO.has(resposta.status) ? 'lotado' : 'erro' }
   }
 
   try {
     const dados = (await resposta.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }
-    const texto = dados.candidates?.[0]?.content?.parts?.[0]?.text ?? ''
-    const ia = esquemaResultadoIa.parse(JSON.parse(texto))
-    return {
-      ok: true,
-      ia: descartarInventado(ia, {
-        dados: Object.values(entrada.lead).filter((v) => typeof v === 'string').join('\n'),
-        fatos: (entrada.fatos ?? []).join('\n'),
-        textos: [entrada.textoSite, entrada.textoBusca ?? ''].join('\n'),
-      }),
-    }
+    const texto = dados.candidates?.[0]?.content?.parts?.[0]?.text
+    return { ok: true, ia: validar(typeof texto === 'string' ? texto : '') }
   } catch (erro) {
-    console.error('Resposta do Gemini fora do formato', erro)
-    return { ok: false, motivo: 'erro' }
+    console.error(`Resposta do Gemini (${modelo}) fora do formato`, erro)
+    return { ok: false, motivo: temReserva && sinal.aborted ? 'lotado' : 'erro' }
   }
+}
+
+export async function analisarComIa(entrada: EntradaIa, perfil: Perfil, o: OpcoesIa = {}): Promise<RespostaIa> {
+  const chave = o.chave ?? process.env.GEMINI_API_KEY ?? ''
+  const principal = o.modelo ?? process.env.GEMINI_MODELO ?? 'gemini-flash-latest'
+  const reserva = o.modeloReserva ?? 'gemini-flash-lite-latest'
+  const config = o.cloudflare === undefined ? {
+    accountId: process.env.CLOUDFLARE_ACCOUNT_ID ?? '',
+    token: process.env.CLOUDFLARE_API_TOKEN ?? '',
+    modelo: process.env.CLOUDFLARE_MODELO,
+  } : o.cloudflare
+  const cloudflare = config?.accountId && config.token ? config : null
+  if (!chave && !cloudflare) return { ok: false, motivo: 'erro' }
+
+  const f = o.fetch ?? fetch
+  const instrucao = montarInstrucao(perfil)
+  const pedido = montarPedido(entrada)
+  const validar = (resposta: unknown) => validarResultado(resposta, entrada)
+  const corpo = JSON.stringify({
+    systemInstruction: { parts: [{ text: instrucao }] },
+    contents: [{ role: 'user', parts: [{ text: pedido }] }],
+    generationConfig: { responseMimeType: 'application/json', responseSchema: montarEsquemaResposta(true), temperature: 0.7 },
+  })
+
+  // Os dois modelos do Gemini, depois a Cloudflare. Se nada der certo e o Gemini só estiver lotado,
+  // espera um pouco e tenta de novo (até 3 rodadas). Tudo cabe no prazo, porque a função na Vercel tem 60 s.
+  const esperar = o.esperar ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+  const agora = o.agora ?? Date.now
+  const fim = agora() + (o.prazoMs ?? PRAZO_TOTAL_MS)
+  const modelos = chave ? [...new Set([principal, reserva])] : []
+  let gemini: RespostaIa = { ok: false, motivo: 'erro' }
+
+  for (let rodada = 0; rodada <= ESPERAS_ENTRE_RODADAS.length; rodada++) {
+    if (rodada > 0) {
+      const espera = ESPERAS_ENTRE_RODADAS[rodada - 1]
+      if (fim - agora() < espera + TEMPO_MINIMO_MS) break
+      await esperar(espera)
+    }
+
+    // A primeira rodada deixa tempo para a Cloudflare.
+    const tentarCloudflare = rodada === 0 && cloudflare
+    const fimGemini = tentarCloudflare ? fim - TEMPO_CLOUDFLARE_MS : fim
+    let lotou = false
+    for (const modelo of modelos) {
+      const resta = fimGemini - agora()
+      if (resta < TEMPO_MINIMO_MS) break
+      const sinal = AbortSignal.timeout(Math.min(TEMPO_POR_CHAMADA_MS, resta))
+      gemini = await chamarGemini(f, chave, modelo, corpo, sinal, validar, !!cloudflare)
+      if (gemini.ok) return gemini
+      if (gemini.motivo === 'erro') break
+      if (gemini.motivo === 'lotado') lotou = true
+    }
+
+    if (tentarCloudflare) {
+      const resta = fim - agora()
+      if (resta > 0) {
+        const corpoReserva = JSON.stringify({
+          messages: [{ role: 'system', content: instrucao }, { role: 'user', content: pedido }],
+          response_format: { type: 'json_schema', json_schema: montarEsquemaResposta(false) },
+          // O raciocínio também gasta esses tokens. Curto, ele responde em 5 a 10 s.
+          max_tokens: 2500,
+          reasoning_effort: 'low',
+          temperature: 0.7,
+          options: { rejectIfBusy: true },
+        })
+        const resposta = await analisarComCloudflare(
+          tentarCloudflare, f, AbortSignal.timeout(Math.min(TEMPO_CLOUDFLARE_MS, resta)), corpoReserva, validar,
+        )
+        if (resposta.ok) return resposta
+      }
+    }
+    if (gemini.motivo === 'erro' || !lotou) break
+  }
+
+  return gemini
 }
