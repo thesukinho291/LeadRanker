@@ -222,7 +222,7 @@
   }
 }
 
-@media (width >= 768px) and (prefers-reduced-motion: no-preference) {
+@media (width >= 768px) and (prefers-reduced-motion: no-preference) and ((pointer: fine) or (pointer: none) or (width > 1366px)) {
   .apresentacao-trecho:not([data-modo="imagens"]) {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -287,5 +287,120 @@
 @media (forced-colors: active) {
   .apresentacao .apresentacao-principal {
     border-color: ButtonBorder;
+  }
+}
+
+.apresentacao-canvas .apresentacao-imagem {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  object-fit: contain;
+  transition: opacity 400ms ease;
+}
+
+[data-modo="cena"] .apresentacao-canvas img {
+  opacity: 0;
+}
+
+@media (width < 768px), (pointer: coarse) and (width <= 1366px) {
+  .apresentacao-trecho {
+    --menu: calc(4.5rem + env(safe-area-inset-top, 0px));
+    --altura: min(54svh, calc(85vw + var(--menu)));
+  }
+
+  .apresentacao-canvas {
+    display: block;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    height: var(--altura);
+    padding-top: var(--menu);
+    background: var(--color-cal);
+    pointer-events: none;
+  }
+
+  /* A cena se desfaz no fundo da página, e o texto some por baixo dela sem corte seco. */
+  .apresentacao-canvas::after {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    inset: auto 0 -12px;
+    height: 56px;
+    background: linear-gradient(to bottom, transparent, var(--color-cal) 60%, transparent);
+  }
+
+  .apresentacao-canvas .apresentacao-imagem {
+    top: var(--menu);
+    height: calc(100% - var(--menu));
+    transition: none;
+  }
+
+  .apresentacao-canvas canvas {
+    display: block;
+    position: relative;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+  }
+
+  [data-modo="cena"] .apresentacao-canvas canvas {
+    opacity: 1;
+    transition: opacity 400ms ease;
+  }
+
+  [data-modo="cena"] .apresentacao-canvas img {
+    transition: opacity 400ms ease;
+  }
+
+  .apresentacao-blocos {
+    position: relative;
+  }
+
+  .apresentacao-bloco, .apresentacao-bloco:first-child {
+    min-height: calc(100svh - var(--altura));
+    padding-block: 1rem 3rem;
+    align-content: start;
+    gap: 1rem;
+  }
+
+  .apresentacao-blocos :is(h1,h2) {
+    font-size: clamp(1.65rem, 7.4vw, 2.5rem);
+  }
+
+  .apresentacao-apoio {
+    font-size: 1rem;
+    margin-top: .625rem;
+  }
+
+  .apresentacao-texto .apresentacao-acoes {
+    margin-top: 1rem;
+  }
+
+  .apresentacao-blocos :is(a,button) {
+    scroll-margin-top: var(--altura);
+  }
+
+  @media (orientation: landscape) {
+    .apresentacao-trecho {
+      display: grid;
+      grid-template-columns: 49% minmax(0, 1fr);
+      --altura: 100svh;
+    }
+
+    .apresentacao-bloco, .apresentacao-bloco:first-child {
+      min-height: 100svh;
+      padding: calc(var(--menu) + 1rem) var(--margem) 2rem .75rem;
+      align-content: center;
+    }
+
+    .apresentacao-blocos :is(h1,h2) {
+      font-size: clamp(1.35rem, 3.6vw, 2.5rem);
+    }
+
+    .apresentacao-blocos :is(a,button) {
+      scroll-margin-top: var(--menu);
+    }
   }
 }

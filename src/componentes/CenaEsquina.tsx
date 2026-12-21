@@ -1,3 +1,4 @@
+import { permiteCena } from '../cena/permiteCena'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTema } from '../lib/tema'
 
@@ -33,6 +34,9 @@ export function CenaEsquina({ children }: { children: (imagens: boolean) => Reac
   const mudarNoite = useRef<(valor: boolean) => void>(undefined)
   const [modo, setModo] = useState<'aguardando' | 'cena' | 'imagens'>('aguardando')
 
+  const [indice, setIndice] = useState(0)
+  const [compacto, setCompacto] = useState(false)
+
   useEffect(() => {
     noiteAgora.current = noite
     mudarNoite.current?.(noite)
@@ -42,14 +46,47 @@ export function CenaEsquina({ children }: { children: (imagens: boolean) => Reac
     const area = trecho.current!
     const quadro = suporte.current!
     const canvas = tela.current!
-    const permiteCena = matchMedia('(width >= 768px) and (prefers-reduced-motion: no-preference)')
+    const reduzir = matchMedia('(prefers-reduced-motion: reduce)')
+    const pequeno = matchMedia('(width < 768px), (pointer: coarse) and (width <= 1366px)')
+    const dispositivo = navigator as Navigator & { deviceMemory?: number, connection?: { saveData?: boolean } }
+    function atualizarPosicao() {
+      const y = -area.getBoundingClientRect().top
+      if (!pequeno.matches) return Math.min(1, Math.max(0, y / Math.max(1, area.offsetHeight - quadro.clientHeight)))
+      const blocos = area.lastElementChild!.children
+      let progresso = 0
+      for (let i = 0; i < blocos.length - 1; i++) {
+        const bloco = blocos[i] as HTMLElement
+        const fracao = (y - bloco.offsetTop) / Math.max(1, bloco.offsetHeight)
+        progresso += Math.min(1, Math.max(0, (fracao - .18) / .78))
+      }
+      if (area.dataset.modo !== 'cena') setIndice(Math.round(progresso))
+      return progresso / (blocos.length - 1)
+    }
     let limpar = () => {}
     let placaCaiu = false
 
     function escolherModo() {
       limpar()
       limpar = () => {}
-      if (!permiteCena.matches || placaCaiu) {
+      const leve = pequeno.matches
+      setCompacto(leve)
+      const condicoes = {
+        reduzir: reduzir.matches, economizar: dispositivo.connection?.saveData,
+        memoria: dispositivo.deviceMemory, falhou: placaCaiu,
+      }
+      let mover = (_valor: number) => {}
+      function atualizar() {
+        mover(atualizarPosicao())
+      }
+      window.addEventListener('scroll', atualizar, { passive: true })
+      window.addEventListener('resize', atualizar)
+      atualizar()
+      function removerEventos() {
+        window.removeEventListener('scroll', atualizar)
+        window.removeEventListener('resize', atualizar)
+      }
+      limpar = removerEventos
+      if (!permiteCena({ ...condicoes, webgl: true })) {
         setModo('imagens')
         return
       }
@@ -67,31 +104,34 @@ export function CenaEsquina({ children }: { children: (imagens: boolean) => Reac
         cancelAnimationFrame(quadroPendente)
         destruirCena()
       }
-      limpar = liberar
+      limpar = () => {
+        liberar()
+        removerEventos()
+      }
 
       function usarImagens() {
         liberar()
+        if (leve) setIndice(Math.round(atualizarPosicao() * 4))
         setModo('imagens')
       }
 
       async function carregar() {
         try {
           const teste = document.createElement('canvas').getContext('webgl2')
-          if (!teste) {
+          if (!permiteCena({ ...condicoes, webgl: !!teste })) {
             usarImagens()
             return
           }
-          teste.getExtension('WEBGL_lose_context')?.loseContext()
+          teste?.getExtension('WEBGL_lose_context')?.loseContext()
           const { criarCena } = await import('../cena/criarCena')
           if (!ativo) return
-          const cena = criarCena(canvas, { noite: noiteAgora.current })
+          const cena = criarCena(canvas, {
+            noite: noiteAgora.current, leve,
+            pronto: () => { if (ativo) setModo('cena') },
+            lento: aoPerderPlaca,
+          })
           mudarNoite.current = cena.noite
-          function atualizar() {
-            const distancia = area.offsetHeight - quadro.clientHeight
-            if (distancia <= 0) return
-            const progresso = -area.getBoundingClientRect().top / distancia
-            cena.progresso(Math.min(1, Math.max(0, progresso)))
-          }
+          mover = cena.progresso
 
           // Se a placa de vídeo derrubou a cena, ficamos nas imagens até recarregar a página.
           function aoPerderPlaca() {
@@ -99,28 +139,26 @@ export function CenaEsquina({ children }: { children: (imagens: boolean) => Reac
             usarImagens()
           }
           destruirCena = () => {
-            window.removeEventListener('scroll', atualizar)
-            window.removeEventListener('resize', atualizar)
+            mover = () => {}
             canvas.removeEventListener('webglcontextlost', aoPerderPlaca)
             mudarNoite.current = undefined
             cena.destruir()
             destruirCena = () => {}
           }
-          window.addEventListener('scroll', atualizar, { passive: true })
-          window.addEventListener('resize', atualizar)
           canvas.addEventListener('webglcontextlost', aoPerderPlaca)
           atualizar()
-          quadroPendente = requestAnimationFrame(() => setModo('cena'))
         } catch {
           if (ativo) usarImagens()
         }
       }
     }
 
-    permiteCena.addEventListener('change', escolherModo)
+    pequeno.addEventListener('change', escolherModo)
+    reduzir.addEventListener('change', escolherModo)
     escolherModo()
     return () => {
-      permiteCena.removeEventListener('change', escolherModo)
+      pequeno.removeEventListener('change', escolherModo)
+      reduzir.removeEventListener('change', escolherModo)
       limpar()
     }
   }, [])
@@ -128,9 +166,10 @@ export function CenaEsquina({ children }: { children: (imagens: boolean) => Reac
   return (
     <div className="apresentacao-trecho" data-modo={modo} ref={trecho}>
       <div className="apresentacao-canvas" ref={suporte} aria-hidden="true">
+        <ImagemEsquina indice={indice} />
         <canvas ref={tela} aria-hidden="true" />
       </div>
-      <div className="apresentacao-blocos">{children(modo === 'imagens')}</div>
+      <div className="apresentacao-blocos">{children(!compacto && modo === 'imagens')}</div>
     </div>
   )
 }

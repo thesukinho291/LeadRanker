@@ -8,14 +8,15 @@ import {luz} from './luz'
 import {camera} from './camera'
 import {cartaz} from './texturas'
 
-export function criarCena(canvas:HTMLCanvasElement, {noite=false}={}){
-  const r=new T.WebGLRenderer({canvas, alpha:true, antialias:true}), s=new T.Scene(), c=new T.PerspectiveCamera(44, 1, .1, 180)
+export function criarCena(canvas:HTMLCanvasElement, {noite=false, leve=false, pronto=()=>{}, lento=()=>{}}={}){
+  const r=new T.WebGLRenderer({canvas, alpha:true, antialias:!leve}), s=new T.Scene(), c=new T.PerspectiveCamera(44, 1, .1, 180)
   r.shadowMap.enabled=true
   r.shadowMap.type=T.PCFShadowMap
   // A maquete não se mexe: a sombra só é refeita quando as plaquinhas aparecem.
   r.shadowMap.autoUpdate=false
   let sombraDe=-1
   const estudio=luz(s, r), kit=oficina()
+  if(leve)estudio.sol.shadow.mapSize.set(1024, 1024)
   s.add(kit.raiz)
   rua(kit)
   detalhes(kit)
@@ -23,19 +24,28 @@ export function criarCena(canvas:HTMLCanvasElement, {noite=false}={}){
   kit.fechar()
   const papel=cartaz(s)
   const ciclo=anoitecer(s, r, estudio, pinos, noite)
-  let p=0, meta=0, id=0, ativo=true, perda=false, fim=false
+  let p=0, meta=0, id=0, ativo=!leve, perda=false, fim=false
   const mascara=canvas.style.maskImage
   const reduz=matchMedia('(prefers-reduced-motion: reduce)')
+  let limite=leve?1.5:2, primeiro=true, anterior=0, soma=0, amostras=0
+  function visibilidade(){
+    anterior=0
+    if(document.hidden){
+      cancelAnimationFrame(id)
+      id=0
+    }else pedir()
+  }
+  document.addEventListener('visibilitychange', visibilidade)
   function pedir(){
-    if(!id&&ativo&&!perda&&!fim)id=requestAnimationFrame(render)
+    if(!document.hidden&&!id&&ativo&&!perda&&!fim)id=requestAnimationFrame(render)
   }
   function render(agora:number){
     id=0
     if(!ativo||perda||fim)return
     p=reduz.matches||Math.abs(meta-p)<.0001?meta:p+(meta-p)*.14
-    camera(c, p)
+    camera(c, p, leve)
     const borda=28*Math.min(T.MathUtils.smoothstep(p, 0, .2), 1-T.MathUtils.smoothstep(p, .8, 1))
-    canvas.style.maskImage=c.aspect>1.15&&borda>0?'linear-gradient(to right, transparent '+borda+'%, black '+(borda+18)+'%)':mascara
+    canvas.style.maskImage=!leve&&c.aspect>1.15&&borda>0?'linear-gradient(to right, transparent '+borda+'%, black '+(borda+18)+'%)':mascara
     const f=T.MathUtils.smoothstep(p, .07, .22)
     if(f!==sombraDe){
       sombraDe=f
@@ -53,17 +63,36 @@ export function criarCena(canvas:HTMLCanvasElement, {noite=false}={}){
     papel(p)
     if(ciclo.atualizar(agora, reduz.matches))pedir()
     r.render(s, c)
+    if(primeiro){
+      primeiro=false
+      pronto()
+    }
     if(p!==meta)pedir()
+    // Medir apenas intervalos entre desenhos consecutivos, sem contar pausas.
+    if(leve&&anterior){
+      soma+=agora-anterior
+      if(++amostras===30){
+        const devagar=soma/amostras>40
+        soma=amostras=0
+        if(devagar){
+          if(limite===1)return lento()
+          limite=.9
+          redimensionar()
+        }
+      }
+    }
+    anterior=id?agora:0
   }
   function redimensionar(){
     const w=canvas.clientWidth, h=canvas.clientHeight
     if(!w||!h)return
-    r.setPixelRatio(Math.min(2, devicePixelRatio))
+    r.setPixelRatio(Math.min(limite, devicePixelRatio))
     r.setSize(w, h, false)
     c.aspect=w/h
     pedir()
   }
   const ro=new ResizeObserver(redimensionar), io=new IntersectionObserver(([e])=>{
+    anterior=0
     ativo=e.isIntersecting
     pedir()
   })
@@ -97,7 +126,9 @@ export function criarCena(canvas:HTMLCanvasElement, {noite=false}={}){
     },
     progresso(v:number){
       if(!Number.isFinite(v))return
+      if(meta===v)return
       meta=T.MathUtils.clamp(v, 0, 1)
+      if(leve&&primeiro)p=meta
       pedir()
     },
     quadro(n:1|2|3|4|5){
@@ -111,6 +142,7 @@ export function criarCena(canvas:HTMLCanvasElement, {noite=false}={}){
     },
     destruir(){
       fim=true
+      document.removeEventListener('visibilitychange', visibilidade)
       canvas.style.maskImage=mascara
       cancelAnimationFrame(id)
       ro.disconnect()
