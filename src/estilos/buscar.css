@@ -1,0 +1,318 @@
+@layer components {
+  .conteudo-app[data-larga] > .tela {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .buscar {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .buscar-fala {
+    display: flex;
+    width: 100%;
+    max-width: 1240px;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.625rem;
+    margin-inline: auto;
+    padding: clamp(8px, 1.4vw, 16px) clamp(16px, 3vw, 32px) clamp(12px, 1.8vw, 20px);
+  }
+
+  .buscar-titulo {
+    font-variation-settings: "wdth" 82;
+    font-size: clamp(2rem, 4.2vw, 3.5rem);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+
+  .buscar-apoio {
+    max-width: 58ch;
+    color: var(--color-concreto);
+    font-size: 0.9375rem;
+    line-height: 1.4;
+  }
+
+  .buscar-contexto {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 1rem;
+    color: var(--color-concreto);
+    font-size: 0.9375rem;
+    line-height: 1.4;
+  }
+
+  .buscar-contexto strong {
+    color: var(--color-asfalto);
+    font-weight: 600;
+  }
+
+  .buscar-contexto a {
+    color: var(--cor-aba);
+  }
+
+  .buscar-form {
+    display: grid;
+    min-width: 0;
+    gap: 0.625rem;
+  }
+
+  .buscar-perfil {
+    display: grid;
+    min-width: 0;
+    gap: 0.625rem;
+  }
+
+  .buscar-grade {
+    display: grid;
+    min-width: 0;
+    gap: 0.625rem;
+  }
+
+  .buscar-campo {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .buscar-campo .campo {
+    width: 100%;
+    font-size: 1rem;
+  }
+
+  .buscar-rotulo {
+    color: var(--color-asfalto);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.3125rem;
+  }
+
+  .buscar-dica {
+    color: var(--color-concreto);
+    font-size: 0.8125rem;
+    line-height: 1.3;
+  }
+
+  .buscar-erro {
+    color: var(--color-red-700);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.3;
+  }
+
+  .buscar-sugestoes {
+    display: flex;
+    max-width: 100%;
+    min-width: 0;
+    align-items: center;
+    gap: 0.375rem;
+    overflow-x: auto;
+    padding-block: 2px;
+    scrollbar-width: none;
+  }
+
+  .buscar-sugestoes::-webkit-scrollbar {
+    display: none;
+  }
+
+  .buscar-sugestao {
+    display: inline-flex;
+    min-height: 44px;
+    flex: none;
+    align-items: center;
+    border: 1px solid var(--color-borda);
+    border-radius: 999px;
+    background: var(--color-white);
+    padding-inline: 0.875rem;
+    color: var(--color-stone-700);
+    cursor: pointer;
+    font-size: 0.875rem;
+    font-weight: 550;
+    white-space: nowrap;
+    transition: transform 120ms ease-out, background-color 160ms ease, border-color 160ms ease;
+  }
+
+  .buscar-sugestao:not(:disabled):hover {
+    background: var(--color-stone-100);
+    color: var(--color-asfalto);
+  }
+
+  .buscar-sugestao:not(:disabled):active {
+    transform: scale(0.97);
+  }
+
+  .buscar-sugestao[aria-pressed="true"] {
+    border-color: var(--cor-aba);
+    background: var(--color-stone-100);
+    color: var(--cor-aba);
+    font-weight: 650;
+  }
+
+  .buscar-sugestao:disabled {
+    cursor: default;
+    opacity: 0.55;
+  }
+
+  .buscar-topo-achou {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+  }
+
+  .buscar-legenda {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.625rem;
+    animation: buscar-legenda-entra 240ms var(--chega) backwards;
+  }
+
+  @keyframes buscar-legenda-entra {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+
+  .buscar-nota {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+
+  .buscar-nota .plaquinha {
+    margin-top: 2px;
+    animation: balanca 700ms ease-out;
+  }
+
+  .buscar-motivo {
+    max-width: 64ch;
+    color: var(--color-concreto);
+    font-size: 0.9375rem;
+    line-height: 1.45;
+  }
+
+  .buscar-conselho {
+    color: var(--color-asfalto);
+    font-weight: 700;
+  }
+
+  .buscar-aviso {
+    color: var(--color-amber-800);
+    font-size: 0.875rem;
+    line-height: 1.4;
+  }
+
+  .buscar-acoes {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.25rem;
+  }
+
+  .buscar-paginacao {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    margin-left: auto;
+  }
+
+  .buscar-seta {
+    width: 44px;
+    padding: 0;
+  }
+
+  .buscar-seta svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .buscar-posicao {
+    min-width: 4.25rem;
+    color: var(--color-concreto);
+    font-size: 0.875rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+
+  .buscar-palco {
+    display: grid;
+    width: 100%;
+    min-height: 300px;
+    flex: 1;
+    grid-template-rows: minmax(0, 1fr);
+    border-top: 1px solid var(--color-borda);
+  }
+
+  @media (max-width: 479px) {
+    .buscar-paginacao {
+      margin-left: 0;
+    }
+  }
+
+  @media (min-width: 350px) and (max-width: 1023px) {
+    .buscar-grade {
+      grid-template-columns: minmax(0, 1fr) 5.75rem;
+      align-items: start;
+    }
+
+    .buscar-campo-largo,
+    .buscar-enviar {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @media (min-width: 640px) and (max-width: 1023px) {
+    .buscar-enviar {
+      justify-self: start;
+    }
+  }
+
+  @media (min-width: 768px) {
+    .buscar-perfil {
+      grid-template-columns: repeat(auto-fit, minmax(0, 22rem));
+      align-items: start;
+    }
+  }
+
+  @media (pointer: fine) {
+    .buscar-sugestao {
+      min-height: 34px;
+    }
+
+    .buscar-seta {
+      width: 40px;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .buscar-fala {
+      min-height: 18.5rem;
+    }
+
+    .buscar-grade {
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 6.5rem auto;
+      align-items: start;
+    }
+
+    .buscar-enviar {
+      margin-top: 1.5625rem;
+    }
+
+    .buscar-palco {
+      min-height: 340px;
+    }
+  }
+}

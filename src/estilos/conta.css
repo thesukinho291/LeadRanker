@@ -1,0 +1,236 @@
+@layer components {
+  .tela-conta {
+    display: flex;
+    width: 100%;
+    max-width: 56rem;
+    flex-direction: column;
+    gap: clamp(1.5rem, 3vw, 2.25rem);
+  }
+
+  .cabecalho-conta > p {
+    max-width: 42rem;
+    margin-top: 0.375rem;
+    color: var(--color-concreto);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+  }
+
+  .grade-perfil {
+    display: grid;
+    gap: 1.5rem;
+  }
+
+  @media (min-width: 1024px) {
+    .grade-perfil {
+      grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
+      align-items: start;
+      gap: 2rem;
+    }
+  }
+
+  .campo-invalido {
+    border-color: var(--color-red-700);
+  }
+
+  /* Balão plano com rabicho no canto inferior esquerdo, funcionando no claro e no escuro. */
+  .balao-conversa {
+    position: relative;
+    margin-bottom: 10px;
+    border: 1px solid var(--color-borda);
+    border-radius: 20px;
+    border-bottom-left-radius: 6px;
+    background: var(--color-white);
+    padding: 1rem 1.125rem;
+    color: var(--color-asfalto);
+    font-size: 1rem;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+  }
+
+  .balao-conversa::before,
+  .balao-conversa::after {
+    position: absolute;
+    left: 18px;
+    bottom: -9px;
+    border-style: solid;
+    content: "";
+  }
+
+  .balao-conversa::before {
+    border-width: 9px 9px 0 0;
+    border-color: var(--color-borda) transparent transparent transparent;
+  }
+
+  .balao-conversa::after {
+    left: 19px;
+    bottom: -7px;
+    border-width: 8px 8px 0 0;
+    border-color: var(--color-white) transparent transparent transparent;
+  }
+
+  .realce-previa {
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--color-placa) 16%, var(--color-white));
+    color: var(--color-asfalto);
+    padding: 1px 4px;
+    box-decoration-break: clone;
+  }
+
+  .rodape-conta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    border-top: 1px solid var(--color-borda);
+    padding-top: 1.25rem;
+    font-size: 0.9375rem;
+    overflow-wrap: anywhere;
+  }
+
+  .passos-crm {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+
+  .passo-crm {
+    display: grid;
+    grid-template-columns: 1.75rem minmax(0, 1fr);
+    align-items: start;
+    gap: 0.75rem;
+  }
+
+  .passo-crm + .passo-crm {
+    border-top: 1px solid var(--color-borda);
+    padding-top: 1.25rem;
+  }
+
+  .passo-numero {
+    display: inline-grid;
+    width: 1.75rem;
+    height: 1.75rem;
+    place-items: center;
+    border-radius: 999px;
+    background: var(--color-stone-200);
+    color: var(--color-asfalto);
+    font-size: 0.875rem;
+    font-weight: 700;
+  }
+
+  .bloco-tecnico {
+    border: 1px solid var(--color-borda);
+    border-radius: 16px;
+    background: var(--color-white);
+  }
+
+  .bloco-tecnico > summary {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.5rem 1rem;
+    border-radius: 16px;
+    color: var(--color-stone-700);
+    cursor: pointer;
+    font-size: 0.875rem;
+    font-weight: 600;
+    list-style: none;
+  }
+
+  .bloco-tecnico > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .bloco-tecnico > summary::after {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(45deg);
+    transition: transform 180ms var(--mola);
+    content: "";
+  }
+
+  .bloco-tecnico[open] > summary::after {
+    transform: rotate(225deg);
+  }
+
+  .bloco-tecnico-corpo {
+    border-top: 1px solid var(--color-borda);
+    padding: 1rem;
+  }
+
+  .selo-situacao {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    padding: 0.125rem 0.625rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .selo-situacao[data-status="pendente"],
+  .selo-situacao[data-status="erro_aguardando"] {
+    border-style: dashed;
+  }
+
+  .codigo-bloco {
+    max-width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--color-borda);
+    border-radius: 14px;
+    background: var(--color-stone-100);
+    padding: 0.75rem 1rem;
+    color: var(--color-asfalto);
+    font-size: 0.75rem;
+    line-height: 1.5;
+  }
+
+  /* No celular a tabela vira lista empilhada, sem rolar para o lado. */
+  @media (max-width: 639px) {
+    .tabela-responsiva thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .tabela-responsiva,
+    .tabela-responsiva tbody,
+    .tabela-responsiva tr,
+    .tabela-responsiva td {
+      display: block;
+      width: 100%;
+    }
+
+    .tabela-responsiva tr {
+      padding: 0.75rem 1rem;
+    }
+
+    .tabela-responsiva td {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.25rem 0.75rem;
+      padding: 0.2rem 0;
+      text-align: right;
+      overflow-wrap: anywhere;
+    }
+
+    .tabela-responsiva td::before {
+      color: var(--color-concreto);
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-align: left;
+      content: attr(data-rotulo);
+    }
+  }
+}

@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { Layout } from './componentes/Layout'
 import { api } from './lib/api'
+import { primeiroNome } from './lib/busca'
 import { useSessao } from './lib/sessao'
 import { Buscar } from './paginas/Buscar'
 import { Inicio } from './paginas/Inicio'
@@ -53,7 +54,7 @@ export function App() {
       <Layout anonimo={anonimo} email={sessao.user.email ?? ''}>
         <Routes>
           <Route path="/" element={<Inicio anonimo={anonimo} />} />
-          <Route path="/buscar" element={<Buscar />} />
+          <Route path="/buscar" element={<Buscar anonimo={anonimo} nomeDoLogin={primeiroNome(sessao.user.user_metadata)} />} />
           <Route path="/leads" element={<Leads />} />
           <Route path="/integracao" element={<Integracao />} />
           <Route path="/crm-teste" element={<CrmTeste />} />

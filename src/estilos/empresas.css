@@ -1,0 +1,412 @@
+@layer components {
+  /* No celular, enquanto uma empresa está aberta, a ficha assume a tela inteira. */
+  @media (max-width: 1023px) {
+    :root:has(.ficha-movel) .topo-app {
+      display: none !important;
+    }
+
+    :root:has(.ficha-movel) .conteudo-app {
+      padding-top: 0 !important;
+      padding-inline: 0 !important;
+    }
+
+    .ficha-movel {
+      width: 100%;
+      overflow-x: clip;
+      animation: ficha-entra 240ms var(--chega) both;
+    }
+  }
+
+  @keyframes ficha-entra {
+    from {
+      opacity: 0;
+      transform: translateX(24px);
+    }
+  }
+
+  @keyframes miolo-troca {
+    from {
+      opacity: 0;
+      transform: translateX(var(--troca-de, 12px));
+    }
+  }
+
+  .ficha-miolo {
+    padding: 16px clamp(16px, 4vw, 24px) 0;
+  }
+
+  .ficha-miolo[data-trocou] {
+    animation: miolo-troca 240ms var(--chega) both;
+  }
+
+  @media (min-width: 1024px) {
+    .ficha-miolo {
+      padding: 20px 0 0;
+    }
+  }
+
+  /* Barra presa no alto da coluna da lista, com fundo sólido do site. */
+  .cabecalho-empresas {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    margin-bottom: 6px;
+    background: var(--color-cal);
+    padding-block: 6px 12px;
+  }
+
+  .cabecalho-topo {
+    display: flex;
+    min-height: 44px;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    margin-bottom: 12px;
+  }
+
+  .barra-selecao {
+    display: grid;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .barra-selecao-topo {
+    display: flex;
+    min-height: 44px;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .contagem-selecao {
+    font-size: 1.125rem;
+    font-weight: 750;
+    letter-spacing: -0.02em;
+  }
+
+  .barra-selecao-acoes {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .cabecalho-empresas .abas {
+    max-width: 100%;
+    margin-bottom: 10px;
+  }
+
+  .aba-conta {
+    color: var(--color-concreto);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .filtro-nota {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .filtro-nota label {
+    flex: none;
+    color: var(--color-concreto);
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+  .filtro-nota select {
+    min-width: 0;
+    flex: 1;
+  }
+
+  /* Lista direto no fundo, sem caixa em volta. */
+  .lista-empresas {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 0;
+    background: none;
+  }
+
+  .lista-empresas[data-esmaecida] {
+    opacity: 0.5;
+    pointer-events: none;
+    transition: opacity 160ms ease;
+  }
+
+  .linha-empresa {
+    display: flex;
+    min-height: 60px;
+    align-items: stretch;
+    border-radius: 16px;
+    transition: background-color 140ms ease;
+  }
+
+  .linha-empresa:hover {
+    background: color-mix(in srgb, var(--color-white) 65%, transparent);
+  }
+
+  .linha-empresa.linha-atual {
+    background: var(--color-white);
+  }
+
+  .marcar-empresa {
+    display: grid;
+    width: 44px;
+    flex: none;
+    cursor: pointer;
+    place-items: center;
+  }
+
+  .marcar-empresa input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--color-placa);
+    cursor: pointer;
+  }
+
+  .botao-empresa {
+    display: flex;
+    min-height: 60px;
+    min-width: 0;
+    flex: 1;
+    align-items: center;
+    gap: 12px;
+    border-radius: 16px;
+    padding: 10px 12px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .marcar-empresa + .botao-empresa {
+    padding-left: 4px;
+  }
+
+  .plaquinha-pendurada {
+    position: relative;
+    margin-top: 3px;
+  }
+
+  .plaquinha-pendurada::before,
+  .plaquinha-pendurada::after {
+    position: absolute;
+    top: -5px;
+    width: 2px;
+    height: 5px;
+    border-radius: 2px;
+    background: var(--color-concreto);
+    content: "";
+  }
+
+  .plaquinha-pendurada::before {
+    left: 26%;
+  }
+
+  .plaquinha-pendurada::after {
+    right: 26%;
+  }
+
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .plaquinha-pendurada {
+      transition: transform 220ms var(--mola);
+    }
+
+    .linha-empresa:hover .plaquinha-pendurada {
+      transform: perspective(260px) rotateX(-16deg);
+    }
+  }
+
+  .plaquinha-pendurada[data-balanca] {
+    animation: balanca 700ms ease-out;
+  }
+
+  .texto-empresa {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .nome-empresa {
+    display: block;
+    font-size: 0.96875rem;
+    font-weight: 650;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .ramo-empresa {
+    display: block;
+    margin-top: 2px;
+    color: var(--color-concreto);
+    font-size: 0.875rem;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+
+  .etapa-empresa {
+    flex: none;
+    color: var(--color-concreto);
+    font-size: 0.75rem;
+    font-weight: 550;
+  }
+
+  @media (max-width: 359px) {
+    .marcar-empresa + .botao-empresa {
+      flex-wrap: wrap;
+    }
+
+    .marcar-empresa + .botao-empresa .etapa-empresa {
+      width: 100%;
+      padding-left: 56px;
+    }
+  }
+
+  /* Esqueleto da primeira carga: 6 linhas cinza paradas, sem piscar. */
+  .esqueleto-empresas {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .esqueleto-linha {
+    display: flex;
+    min-height: 60px;
+    align-items: center;
+    gap: 12px;
+    border-radius: 16px;
+    padding: 10px 12px;
+  }
+
+  .esqueleto-placa {
+    width: 44px;
+    height: 36px;
+    flex: none;
+    border-radius: 8px;
+    background: var(--color-stone-200);
+  }
+
+  .esqueleto-textos {
+    display: grid;
+    min-width: 0;
+    flex: 1;
+    gap: 7px;
+  }
+
+  .esqueleto-barra {
+    height: 13px;
+    width: 64%;
+    border-radius: 6px;
+    background: var(--color-stone-200);
+  }
+
+  .esqueleto-linha:nth-child(even) .esqueleto-barra {
+    width: 52%;
+  }
+
+  .esqueleto-barra-curta {
+    height: 11px;
+    width: 42%;
+    border-radius: 6px;
+    background: var(--color-stone-200);
+  }
+
+  .estado-lista {
+    border-radius: 20px;
+    background: var(--color-white);
+    padding: 20px;
+  }
+
+  /* Fachada 3D no topo da ficha: de ponta a ponta no celular, raio 20 no computador. */
+  .fachada {
+    position: relative;
+    width: 100%;
+    height: 200px;
+    overflow: hidden;
+    background: var(--color-stone-200);
+  }
+
+  @media (min-width: 1024px) {
+    .fachada {
+      height: 232px;
+      border-radius: 20px;
+    }
+  }
+
+  .botao-fachada {
+    position: absolute;
+    z-index: 2;
+    display: grid;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    border: 1px solid var(--color-borda);
+    border-radius: 999px;
+    background: var(--color-white);
+    color: var(--color-asfalto);
+    cursor: pointer;
+    transition: transform 120ms ease-out, background-color 160ms ease;
+  }
+
+  .botao-fachada:hover {
+    background: var(--color-stone-100);
+  }
+
+  .botao-fachada:active {
+    transform: scale(0.95);
+  }
+
+  .botao-fachada svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .botao-fachada-voltar {
+    top: max(12px, env(safe-area-inset-top, 0px));
+    left: 12px;
+  }
+
+  .botao-fachada-anterior {
+    top: calc(50% - 4px);
+    left: 12px;
+  }
+
+  .botao-fachada-proxima {
+    top: calc(50% - 4px);
+    right: 12px;
+  }
+
+  @media (min-width: 1024px) {
+    .botao-fachada-anterior,
+    .botao-fachada-proxima {
+      top: calc(50% - 22px);
+    }
+  }
+
+  .fachada-legenda {
+    position: absolute;
+    z-index: 1;
+    right: 12px;
+    bottom: 10px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-white) 88%, transparent);
+    padding: 2px 9px;
+    color: var(--color-concreto);
+    font-size: 0.75rem;
+    pointer-events: none;
+  }
+
+  @media (forced-colors: active) {
+    .linha-empresa.linha-atual {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+
+    .botao-fachada {
+      border-color: ButtonBorder;
+    }
+  }
+}

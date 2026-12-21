@@ -1,33 +1,131 @@
-// Tela Leads: tudo o que já foi buscado, da maior nota para a menor. Os filtros viram a query do GET /api/leads.
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
-import { MesaLeads } from '../componentes/MesaLeads'
-import { Vidro } from '../componentes/Vidro'
+// Tela Empresas: lista com abas por etapa, filtro de nota, seleção em lote e ficha ao lado.
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { useConfirmacao } from '../componentes/Confirmacao'
+import { MesaLeads, type AcoesMesa } from '../componentes/MesaLeads'
+import '../estilos/empresas.css'
 import { api, ErroApi } from '../lib/api'
-import { NOME_CLASSIFICACAO, NOME_ETAPA, type Lead } from '../lib/leads'
+import type { Etapa, Lead } from '../lib/leads'
 
 const POR_PAGINA = 50
 
+type FiltroNota = '' | '70' | '50' | '30' | 'frio'
+type AbaEtapa = Etapa | ''
+type ResumoLeads = { total: number; por_etapa: Record<Etapa, number> }
+
+type ResultadoAcao = {
+  texto: string
+  erro?: boolean
+  verMotivoCrm?: boolean
+  reenviarIds?: string[]
+}
+
+const ABAS: ReadonlyArray<{ valor: AbaEtapa; nome: string; conta: (r: ResumoLeads) => number }> = [
+  { valor: 'novo', nome: 'Para falar', conta: (r) => r.por_etapa.novo },
+  { valor: 'contatado', nome: 'Contatadas', conta: (r) => r.por_etapa.contatado },
+  { valor: 'respondeu', nome: 'Responderam', conta: (r) => r.por_etapa.respondeu },
+  { valor: 'fechou', nome: 'Fechadas', conta: (r) => r.por_etapa.fechou },
+  { valor: 'perdido', nome: 'Perdidas', conta: (r) => r.por_etapa.perdido },
+  { valor: '', nome: 'Todas', conta: (r) => r.total },
+]
+
+const VAZIO_ABA: Record<Etapa, string> = {
+  novo: 'Você já falou com todas as empresas da lista.',
+  contatado: 'Quando você mandar a primeira mensagem, a empresa aparece aqui.',
+  respondeu: 'Quando uma empresa responder sua conversa, marque ela aqui.',
+  fechou: 'Quando você fechar o primeiro negócio, ele fica guardado aqui.',
+  perdido: 'Nenhuma empresa marcada como perdida.',
+}
+
+function EsqueletoLista() {
+  return (
+    <>
+      <p role="status" className="sr-only">Carregando empresas…</p>
+      <div aria-hidden="true" className="esqueleto-empresas">
+        {[0, 1, 2, 3, 4, 5].map((item) => (
+          <div key={item} className="esqueleto-linha">
+            <span className="esqueleto-placa" />
+            <span className="esqueleto-textos">
+              <span className="esqueleto-barra" />
+              <span className="esqueleto-barra-curta" />
+            </span>
+          </div>
+        ))}
+      </div>
+    </>
+  )
+}
+
 export function Leads() {
-  const [classificacao, setClassificacao] = useState('')
-  const [etapa, setEtapa] = useState('')
-  const [notaMin, setNotaMin] = useState('')
+  const [params] = useSearchParams()
+  const leadUrl = params.get('lead')
+  const { confirmar: confirmarJanela, janela } = useConfirmacao()
+
+  const [resumo, setResumo] = useState<ResumoLeads | null>(null)
+  const [etapa, setEtapa] = useState<AbaEtapa | null>(null)
+  const [filtroNota, setFiltroNota] = useState<FiltroNota>('')
   const [pagina, setPagina] = useState(1)
   const [dados, setDados] = useState<{ leads: Lead[]; total: number } | null>(null)
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState('')
   const [recarga, setRecarga] = useState(0)
+  const [versaoLista, setVersaoLista] = useState(0)
+
+  const [selecionando, setSelecionando] = useState(false)
+  const [selecionados, setSelecionados] = useState<Set<string>>(new Set())
+  const [enviando, setEnviando] = useState(false)
+  const [excluindo, setExcluindo] = useState(false)
+  const [resultado, setResultado] = useState<ResultadoAcao | null>(null)
+  const [balancando, setBalancando] = useState<string | null>(null)
+  const [buscandoAvulso, setBuscandoAvulso] = useState<string | null>(null)
+  const avulsoTentado = useRef('')
+
+  const ocupado = enviando || excluindo || carregando
+
+  const recarregarResumo = useCallback(() => {
+    api<ResumoLeads>('GET', '/leads/resumo')
+      .then(setResumo)
+      .catch(() => {})
+  }, [])
+
+  // Carrega o resumo primeiro para saber se abre em "Para falar" ou em "Todas".
+  useEffect(() => {
+    if (etapa !== null) return
+    let vivo = true
+    setErro('')
+    setCarregando(true)
+    api<ResumoLeads>('GET', '/leads/resumo')
+      .then((r) => {
+        if (!vivo) return
+        setResumo(r)
+        setEtapa(r.por_etapa.novo === 0 && r.total > 0 ? '' : 'novo')
+      })
+      .catch((e: Error) => {
+        if (!vivo) return
+        setErro(e.message)
+        setCarregando(false)
+      })
+    return () => {
+      vivo = false
+    }
+  }, [etapa, recarga])
 
   useEffect(() => {
+    if (etapa === null) return
     let vivo = true
     const q = new URLSearchParams({ pagina: String(pagina) })
-    if (classificacao) q.set('classificacao', classificacao)
     if (etapa) q.set('etapa', etapa)
-    if (notaMin) q.set('nota_min', notaMin)
+    if (filtroNota === 'frio') q.set('classificacao', 'frio')
+    else if (filtroNota) q.set('nota_min', filtroNota)
+
     setErro('')
     setCarregando(true)
     api<{ leads: Lead[]; total: number }>('GET', `/leads?${q}`)
-      .then((r) => vivo && setDados(r))
+      .then((r) => {
+        if (!vivo) return
+        setDados(r)
+        setVersaoLista((n) => n + 1)
+      })
       .catch((e: Error) => {
         if (!vivo) return
         setDados(null)
@@ -35,170 +133,408 @@ export function Leads() {
       })
       .finally(() => {
         if (!vivo) return
-        // Lista nova, seleção nova: nada fica marcado fora da vista.
-        setSelecionados(new Set())
         setCarregando(false)
       })
     return () => {
       vivo = false
     }
-  }, [classificacao, etapa, notaMin, pagina, recarga])
+  }, [etapa, filtroNota, pagina, recarga])
 
-  function mudar(set: (v: string) => void, confirmar: () => boolean) {
-    return (e: { target: { value: string } }) => {
-      if (!confirmar()) return
-      set(e.target.value)
-      irPara(1)
+  // Se ?lead=ID não veio na página atual, busca separado e põe no alto da lista.
+  useEffect(() => {
+    if (carregando || !dados || !leadUrl || dados.leads.some((l) => l.id === leadUrl)) {
+      setBuscandoAvulso(null)
+      return
     }
+    const chave = `${versaoLista}:${leadUrl}`
+    if (avulsoTentado.current === chave) return
+    avulsoTentado.current = chave
+
+    let vivo = true
+    setBuscandoAvulso(leadUrl)
+    api<{ lead?: Lead } & Partial<Lead>>('GET', `/leads/${encodeURIComponent(leadUrl)}`)
+      .then((r) => {
+        if (!vivo) return
+        const avulso = r.lead ?? (typeof r.id === 'string' ? (r as Lead) : undefined)
+        if (!avulso) return
+        setDados((atual) =>
+          atual && !atual.leads.some((l) => l.id === avulso.id)
+            ? { ...atual, leads: [avulso, ...atual.leads] }
+            : atual,
+        )
+      })
+      .catch(() => {
+        // Se der 404 ou falhar, segue com a lista carregada.
+      })
+      .finally(() => {
+        if (vivo) setBuscandoAvulso(null)
+      })
+    return () => {
+      vivo = false
+    }
+  }, [carregando, dados, leadUrl, versaoLista])
+
+  function limparSelecao() {
+    setSelecionados(new Set())
+    setSelecionando(false)
   }
 
-  // Só vai para o CRM o que está à vista: trocar a lista desmarca tudo.
-  function irPara(nova: number) {
+  function trocarAba(nova: AbaEtapa, acoes: AcoesMesa) {
+    if (ocupado || nova === etapa || !acoes.confirmar()) return
+    acoes.limparLeadUrl()
+    limparSelecao()
+    setResultado(null)
+    setPagina(1)
+    setEtapa(nova)
+  }
+
+  function trocarFiltro(novo: FiltroNota, acoes: AcoesMesa) {
+    if (ocupado || novo === filtroNota || !acoes.confirmar()) return
+    acoes.limparLeadUrl()
+    limparSelecao()
+    setResultado(null)
+    setPagina(1)
+    setFiltroNota(novo)
+  }
+
+  function irParaPagina(nova: number, confirmar: () => boolean) {
+    if (ocupado || !confirmar()) return
+    limparSelecao()
+    setResultado(null)
     setPagina(nova)
-    setSelecionados(new Set())
+    window.scrollTo(0, 0)
   }
 
   function atualizar(lead: Lead) {
-    setDados((d) => d && { ...d, leads: d.leads.map((l) => (l.id === lead.id ? lead : l)) })
+    const anterior = dados?.leads.find((item) => item.id === lead.id)
+    setDados((atual) => atual && { ...atual, leads: atual.leads.map((item) => (item.id === lead.id ? lead : item)) })
+    if (anterior && anterior.etapa !== lead.etapa) recarregarResumo()
+    if (anterior && anterior.nota !== lead.nota) setBalancando(lead.id)
   }
 
-  const [selecionados, setSelecionados] = useState<Set<string>>(new Set())
-  const [enviando, setEnviando] = useState(false)
-  const [excluindo, setExcluindo] = useState(false)
-  const ocupado = enviando || excluindo || carregando
-  const [resultado, setResultado] = useState<{ texto: string; erro?: boolean } | null>(null)
-
   function marcar(id: string) {
-    setSelecionados((s) => {
-      const novo = new Set(s)
+    if (!selecionados.has(id)) setBalancando(id)
+    setSelecionados((atual) => {
+      const novo = new Set(atual)
       if (novo.has(id)) novo.delete(id)
       else novo.add(id)
       return novo
     })
   }
 
-  async function enviar(forcar = false) {
-    if (ocupado || selecionados.size === 0 || selecionados.size > 10) return
+  async function enviar(forcar = false, idsForcados?: string[]) {
+    const ids = idsForcados ?? [...selecionados]
+    if (ocupado || ids.length === 0 || ids.length > 10) return
     setEnviando(true)
     setResultado(null)
-    type Resposta = { criados: Array<{ status: string }>; ignorados: Array<{ motivo: string }> }
+    type RespostaEnvio = { criados: Array<{ status: string }>; ignorados: Array<{ motivo: string }> }
     try {
-      const r = await api<Resposta>('POST', '/leads/enviar', { lead_ids: [...selecionados], forcar })
+      const r = await api<RespostaEnvio>('POST', '/leads/enviar', { lead_ids: ids, forcar })
       const ok = r.criados.filter((c) => c.status === 'enviado').length
       const comErro = r.criados.length - ok
       const ja = r.ignorados.filter((i) => i.motivo === 'ja_enviado').length
-      setResultado({ erro: comErro > 0, texto:
-        ([ok && `${ok} entregue(s)`, comErro && `${comErro} com erro (veja em Integração)`, ja && `${ja} já tinha(m) sido enviado(s)`]
-          .filter(Boolean)
-          .join(', ') || 'Envio concluído') + '.',
+      const partes = [
+        ok > 0 && (ok === 1 ? '1 empresa enviada ao CRM' : `${ok} empresas enviadas ao CRM`),
+        comErro > 0 && (comErro === 1 ? '1 falhou no envio' : `${comErro} falharam no envio`),
+        ja > 0 && (ja === 1 ? '1 já tinha sido enviada' : `${ja} já tinham sido enviadas`),
+      ].filter(Boolean)
+
+      setResultado({
+        erro: comErro > 0,
+        verMotivoCrm: comErro > 0,
+        reenviarIds: !forcar && ja > 0 ? ids : undefined,
+        texto: `${partes.join(', ') || 'Envio concluído'}.`,
       })
-      setSelecionados(new Set())
+      limparSelecao()
+      recarregarResumo()
     } catch (e) {
-      setResultado({ erro: true, texto: e instanceof ErroApi && e.codigo === 'ja_enviado' ? 'Esses leads já foram enviados. Use "Enviar de novo" se quiser mandar outra vez.' : (e as Error).message })
+      if (e instanceof ErroApi && e.codigo === 'ja_enviado') {
+        setResultado({
+          erro: true,
+          reenviarIds: ids,
+          texto: ids.length === 1 ? 'Essa empresa já foi enviada ao CRM.' : 'Essas empresas já foram enviadas ao CRM.',
+        })
+      } else {
+        const semRede = e instanceof ErroApi && e.status === 0
+        setResultado({
+          erro: true,
+          verMotivoCrm: !semRede,
+          texto: (e as Error).message,
+        })
+      }
     } finally {
       setEnviando(false)
     }
   }
 
-  async function excluir() {
-    const ids = [...selecionados]
-    if (ocupado || !dados || ids.length === 0) return
-    const quais = ids.length === 1 ? `"${dados.leads.find((l) => l.id === ids[0])?.nome}"` : `${ids.length} leads`
-    if (!window.confirm(`Excluir ${quais}? Os envios ao CRM também somem do histórico, e não dá para desfazer.`)) return
+  async function excluir(ids: string[]): Promise<string[] | undefined> {
+    if (ocupado || ids.length === 0) return
+    const listaAtual = dados?.leads ?? []
+    const unica = ids.length === 1 ? listaAtual.find((item) => item.id === ids[0]) : undefined
+    const titulo = ids.length === 1
+      ? `Excluir ${unica?.nome ?? 'esta empresa'}?`
+      : `Excluir ${ids.length} empresas?`
+
+    const aceitou = await confirmarJanela({
+      titulo,
+      texto: 'O histórico de envios ao CRM some junto. Não dá para desfazer.',
+      acao: 'Excluir',
+      manter: 'Manter',
+    })
+    if (!aceitou) return
+
     setExcluindo(true)
     setResultado(null)
     try {
       const { excluidos } = await api<{ excluidos: string[] }>('POST', '/leads/excluir', { lead_ids: ids })
-      setResultado({ texto: excluidos.length === 1 ? '1 lead excluído.' : `${excluidos.length} leads excluídos.` })
-      setSelecionados(new Set())
-      // A última página pode ter ficado vazia.
-      if (pagina > 1 && excluidos.length >= dados.leads.length) setPagina(pagina - 1)
+      const removidos = new Set(excluidos)
+      limparSelecao()
+      setDados((atual) =>
+        atual && {
+          leads: atual.leads.filter((item) => !removidos.has(item.id)),
+          total: Math.max(0, atual.total - excluidos.length),
+        },
+      )
+      setResultado({
+        texto: excluidos.length === 1 ? 'Empresa excluída.' : `${excluidos.length} empresas excluídas.`,
+      })
+      if (pagina > 1 && excluidos.length >= listaAtual.length) setPagina((p) => p - 1)
+      else setRecarga((n) => n + 1)
+      recarregarResumo()
+      return excluidos
     } catch (e) {
       setResultado({ erro: true, texto: (e as Error).message })
+      return
     } finally {
-      setRecarga((n) => n + 1)
       setExcluindo(false)
     }
   }
 
+  function tentarDeNovo() {
+    setErro('')
+    setRecarga((n) => n + 1)
+  }
+
+  const listaAtual = dados?.leads ?? []
+  const primeiraCarga = carregando && !dados && !erro
+  const trocandoLista = carregando && Boolean(dados)
+  const vazioGeral = !carregando && !erro && resumo?.total === 0 && listaAtual.length === 0 && !filtroNota
+  const vazioFiltrado = !carregando && !erro && !vazioGeral && dados !== null && listaAtual.length === 0
+  const contaDaAba = resumo && etapa !== null ? (etapa ? resumo.por_etapa[etapa] : resumo.total) : undefined
   const paginas = dados ? Math.max(1, Math.ceil(dados.total / POR_PAGINA)) : 1
+  const aguardandoLeadUrl = Boolean(
+    leadUrl && (carregando || buscandoAvulso === leadUrl) && !listaAtual.some((item) => item.id === leadUrl),
+  )
 
   return (
-    <MesaLeads leads={dados?.leads ?? []} aoAtualizar={atualizar} selecionados={selecionados}
-      aoMarcar={marcar} marcacaoBloqueada={ocupado}
-      cabecalho={() => <>
-        <div className="flex items-baseline gap-3">
-          <h1 className="titulo-tela">Leads</h1>
-          {dados && <span className="text-sm text-stone-600">{dados.total === 1 ? '1 lead' : `${dados.total} leads`}</span>}
-        </div>
-
-
-        <div className="my-3 min-h-5 text-sm">
-          {carregando && <p role="status" className="text-stone-600">Carregando leads…</p>}
-          {erro && <p role="alert" className="text-red-700">{erro}</p>}
-        </div>
-      </>}
-      barra={(confirmar) => <>
-        <Vidro className="barra-lista">
-          <div className="grid grid-cols-3 gap-1">
-            <select value={classificacao} onChange={mudar(setClassificacao, confirmar)} disabled={enviando || excluindo} className="filtro-vidro" aria-label="Classificação">
-              <option value="">Notas</option>
-              {Object.entries(NOME_CLASSIFICACAO).map(([v, n]) => (
-                <option key={v} value={v}>
-                  {n}
-                </option>
-              ))}
-            </select>
-            <select value={etapa} onChange={mudar(setEtapa, confirmar)} disabled={enviando || excluindo} className="filtro-vidro" aria-label="Etapa">
-              <option value="">Etapas</option>
-              {Object.entries(NOME_ETAPA).map(([v, n]) => (
-                <option key={v} value={v}>
-                  {n}
-                </option>
-              ))}
-            </select>
-            <select value={notaMin} onChange={mudar(setNotaMin, confirmar)} disabled={enviando || excluindo} className="filtro-vidro" aria-label="Nota mínima">
-              <option value="">Nota mín.</option>
-              <option value="70">70 ou mais</option>
-              <option value="50">50 ou mais</option>
-              <option value="30">30 ou mais</option>
-            </select>
-          </div>
-        {selecionados.size > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 p-1">
-            <button onClick={() => enviar()} disabled={ocupado || selecionados.size > 10} className="botao-principal">
-              {enviando ? 'Enviando…' : `Enviar ${selecionados.size} ao CRM`}
-            </button>
-            <button onClick={() => enviar(true)} disabled={ocupado || selecionados.size > 10} className="botao">Enviar de novo</button>
-            {dados && selecionados.size < dados.leads.length && (
-              <button onClick={() => setSelecionados(new Set(dados.leads.map((l) => l.id)))} disabled={ocupado} className="botao">Marcar todos</button>
+    <>
+      {janela}
+      <MesaLeads
+        leads={listaAtual}
+        aguardandoLeadUrl={aguardandoLeadUrl}
+        esmaecida={trocandoLista}
+        balancando={balancando}
+        aoBalancar={setBalancando}
+        aoAtualizar={atualizar}
+        aoExcluir={excluir}
+        selecionados={selecionados}
+        aoMarcar={selecionando ? marcar : undefined}
+        marcacaoBloqueada={ocupado}
+        cabecalho={(acoes) => (
+          <header data-flutua className="cabecalho-empresas">
+            {selecionando ? (
+              <>
+                <h1 className="sr-only">Empresas</h1>
+                <div className="barra-selecao">
+                  <div className="barra-selecao-topo">
+                    <p role="status" className="contagem-selecao">
+                      {selecionados.size === 1 ? '1 marcada' : `${selecionados.size} marcadas`}
+                    </p>
+                    <button type="button" className="botao" disabled={ocupado} onClick={limparSelecao}>
+                      Cancelar
+                    </button>
+                  </div>
+                  <div className="barra-selecao-acoes">
+                    <button
+                      type="button"
+                      className="botao-principal"
+                      disabled={ocupado || selecionados.size === 0 || selecionados.size > 10}
+                      onClick={() => enviar()}
+                    >
+                      {enviando ? 'Enviando…' : 'Enviar ao CRM'}
+                    </button>
+                    <button
+                      type="button"
+                      className="botao-perigo"
+                      disabled={ocupado || selecionados.size === 0}
+                      onClick={() => {
+                        void acoes.pedirExclusao([...selecionados])
+                      }}
+                    >
+                      {excluindo ? 'Excluindo…' : 'Excluir'}
+                    </button>
+                    <button
+                      type="button"
+                      className="botao"
+                      disabled={ocupado || selecionados.size >= listaAtual.length}
+                      onClick={() => setSelecionados(new Set(listaAtual.map((item) => item.id)))}
+                    >
+                      Marcar todas
+                    </button>
+                  </div>
+                  {selecionados.size > 10 && (
+                    <p role="alert" className="text-sm text-red-700">Para o CRM, no máximo 10 por vez.</p>
+                  )}
+                </div>
+              </>
+            ) : (
+              <div className="cabecalho-topo">
+                <h1 className="titulo-tela">Empresas</h1>
+                {listaAtual.length > 0 && (
+                  <button type="button" className="botao" disabled={ocupado} onClick={() => setSelecionando(true)}>
+                    Selecionar
+                  </button>
+                )}
+              </div>
             )}
-            <button onClick={() => setSelecionados(new Set())} disabled={ocupado} className="botao">Limpar</button>
-            <button onClick={() => confirmar() && excluir()} disabled={ocupado} className="botao text-red-700">
-              {excluindo ? 'Excluindo…' : `Excluir ${selecionados.size}`}
-            </button>
-            {selecionados.size > 10 && <p role="alert" className="text-sm text-red-700">Para o CRM, no máximo 10 por vez.</p>}
-          </div>
+
+            {!vazioGeral && (
+              <>
+                <div role="group" aria-label="Filtrar por etapa" className="abas">
+                  {ABAS.map((aba) => (
+                    <button
+                      key={aba.valor || 'todas'}
+                      type="button"
+                      aria-pressed={(etapa ?? 'novo') === aba.valor}
+                      disabled={ocupado}
+                      onClick={() => trocarAba(aba.valor, acoes)}
+                    >
+                      <span>{aba.nome}</span>
+                      {resumo && <span className="aba-conta">{aba.conta(resumo)}</span>}
+                    </button>
+                  ))}
+                </div>
+                <div className="filtro-nota">
+                  <label htmlFor="filtro-nota-empresas">Nota</label>
+                  <select
+                    id="filtro-nota-empresas"
+                    className="campo"
+                    value={filtroNota}
+                    disabled={ocupado}
+                    onChange={(evento) => trocarFiltro(evento.target.value as FiltroNota, acoes)}
+                  >
+                    <option value="">Qualquer nota</option>
+                    <option value="70">Só quentes (70 ou mais)</option>
+                    <option value="50">Quentes e boas (50 ou mais)</option>
+                    <option value="30">Sem as frias (30 ou mais)</option>
+                    <option value="frio">Só as frias</option>
+                  </select>
+                </div>
+              </>
+            )}
+          </header>
         )}
-        </Vidro>
-        {resultado && <p role={resultado.erro ? 'alert' : 'status'} className={resultado.erro ? 'py-2 text-sm text-red-700' : 'py-2 text-sm text-green-800'}>{resultado.texto}</p>}
-        {dados?.total === 0 && <p className="text-sm text-stone-600">
-          Nenhum lead por aqui. <Link to="/buscar" className="alvo-link underline">Fazer uma busca</Link>
-        </p>}
-      </>}
-      rodape={(confirmar) => paginas > 1 && (
-            <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
-              <button disabled={ocupado || pagina === 1} onClick={() => confirmar() && irPara(pagina - 1)} className="botao">
+        corpoLista={
+          <>
+            {trocandoLista && <p role="status" className="sr-only">Atualizando empresas…</p>}
+
+            {resultado && (
+              <div
+                role={resultado.erro ? 'alert' : 'status'}
+                className={`mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm ${resultado.erro ? 'text-red-700' : 'text-green-800'}`}
+              >
+                <span>{resultado.texto}</span>
+                {resultado.verMotivoCrm && (
+                  <Link to="/integracao" className="alvo-link underline">Ver o motivo em CRM</Link>
+                )}
+                {resultado.reenviarIds && (
+                  <button
+                    type="button"
+                    className="botao"
+                    disabled={ocupado}
+                    onClick={() => enviar(true, resultado.reenviarIds)}
+                  >
+                    Enviar de novo
+                  </button>
+                )}
+              </div>
+            )}
+
+            {primeiraCarga && <EsqueletoLista />}
+
+            {erro && (
+              <div role="alert" className="estado-lista space-y-3 text-sm">
+                <p className="text-red-700">{erro}</p>
+                <button type="button" className="botao" onClick={tentarDeNovo}>Tentar de novo</button>
+              </div>
+            )}
+
+            {vazioGeral && (
+              <div className="estado-lista space-y-3">
+                <p className="titulo-parte">Sua rua ainda está vazia.</p>
+                <p className="text-stone-600">
+                  Diga o ramo e a cidade, e eu encho ela de empresas para você falar.
+                </p>
+                <div>
+                  <Link to="/buscar" className="botao-principal">Buscar empresas</Link>
+                </div>
+              </div>
+            )}
+
+            {vazioFiltrado && (
+              <div className="estado-lista space-y-3 text-sm">
+                {filtroNota && (contaDaAba === undefined || contaDaAba > 0) ? (
+                  <>
+                    <p className="text-stone-700">Nenhuma empresa desta aba tem essa nota.</p>
+                    <button
+                      type="button"
+                      className="botao"
+                      disabled={ocupado}
+                      onClick={() => setFiltroNota('')}
+                    >
+                      Mostrar qualquer nota
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-stone-700">{etapa ? VAZIO_ABA[etapa] : 'Nenhuma empresa encontrada.'}</p>
+                    {etapa === 'novo' && (
+                      <div>
+                        <Link to="/buscar" className="botao">Buscar mais empresas</Link>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+          </>
+        }
+        rodape={(confirmar) =>
+          paginas > 1 && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
+              <button
+                type="button"
+                disabled={ocupado || pagina === 1}
+                onClick={() => irParaPagina(pagina - 1, confirmar)}
+                className="botao"
+              >
                 Anterior
               </button>
-              <span className="text-stone-500">
+              <span className="text-stone-600">
                 Página {pagina} de {paginas}
               </span>
-              <button disabled={ocupado || pagina >= paginas} onClick={() => confirmar() && irPara(pagina + 1)} className="botao">
+              <button
+                type="button"
+                disabled={ocupado || pagina >= paginas}
+                onClick={() => irParaPagina(pagina + 1, confirmar)}
+                className="botao"
+              >
                 Próxima
               </button>
             </div>
-          )}
-    />
+          )
+        }
+      />
+    </>
   )
 }

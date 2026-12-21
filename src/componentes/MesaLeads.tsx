@@ -1,6 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
-import { escolherLead, type Lead } from '../lib/leads'
+import { escolherLead, proximaParaFalar, type Lead } from '../lib/leads'
+import { Fachada } from './Fachada'
 import { FichaLead } from './FichaLead'
 import { ListaLeads } from './ListaLeads'
 
@@ -11,11 +20,38 @@ function observarLargura(avisar: () => void) {
   return () => media.removeEventListener('change', avisar)
 }
 
-export function MesaLeads({ leads, aoAtualizar, cabecalho, barra, rodape, selecionados, aoMarcar, marcacaoBloqueada }: {
+type EstadoRota = { veioDaLista?: boolean; escrever?: boolean | string } | null
+
+export type AcoesMesa = {
+  confirmar: () => boolean
+  pedirExclusao: (ids: string[]) => Promise<void>
+  limparLeadUrl: () => void
+}
+
+export function MesaLeads({
+  leads,
+  aguardandoLeadUrl,
+  esmaecida,
+  balancando,
+  aoBalancar,
+  aoAtualizar,
+  aoExcluir,
+  cabecalho,
+  corpoLista,
+  rodape,
+  selecionados,
+  aoMarcar,
+  marcacaoBloqueada,
+}: {
   leads: Lead[]
+  aguardandoLeadUrl?: boolean
+  esmaecida?: boolean
+  balancando?: string | null
+  aoBalancar: (id: string | null) => void
   aoAtualizar: (lead: Lead) => void
-  cabecalho: (confirmar: () => boolean) => ReactNode
-  barra?: (confirmar: () => boolean) => ReactNode
+  aoExcluir: (ids: string[]) => Promise<string[] | undefined>
+  cabecalho: (acoes: AcoesMesa) => ReactNode
+  corpoLista?: ReactNode
   rodape?: (confirmar: () => boolean) => ReactNode
   selecionados?: Set<string>
   aoMarcar?: (id: string) => void
@@ -25,13 +61,38 @@ export function MesaLeads({ leads, aoAtualizar, cabecalho, barra, rodape, seleci
   const [params, setParams] = useSearchParams()
   const local = useLocation()
   const navegar = useNavigate()
-  const lead = escolherLead(leads, params.get('lead'), computador)
+  const estadoRota = (local.state as EstadoRota) ?? null
+  const leadParam = params.get('lead')
+
+  // Se ?lead=ID ainda está sendo buscado fora da página, espera antes de abrir a primeira da lista.
+  const lead = aguardandoLeadUrl
+    ? leads.find((item) => item.id === leadParam)
+    : escolherLead(leads, leadParam, computador)
   const fichaMovel = Boolean(lead && !computador)
+
   const alterado = useRef(false)
   const retorno = useRef<{ id: string; y: number } | null>(null)
   const lista = useRef<HTMLDivElement>(null)
   const ficha = useRef<HTMLElement>(null)
   const focarFicha = useRef(false)
+
+  const [idEscrever, setIdEscrever] = useState<string | null>(null)
+  const [troca, setTroca] = useState<{ id: string; direcao: number } | null>(null)
+
+  const pedidoEscrever = Boolean(estadoRota?.escrever) && Boolean(lead) && (
+    typeof estadoRota?.escrever === 'string'
+      ? estadoRota.escrever === lead?.id
+      : !leadParam || lead?.id === leadParam
+  )
+  if (pedidoEscrever && lead && idEscrever !== lead.id) {
+    setIdEscrever(lead.id)
+  }
+
+  useEffect(() => {
+    if (!estadoRota?.escrever || !idEscrever) return
+    const proximoEstado = estadoRota.veioDaLista ? { veioDaLista: true } : null
+    navegar({ pathname: local.pathname, search: local.search }, { replace: true, state: proximoEstado })
+  }, [estadoRota, idEscrever, local.pathname, local.search, navegar])
 
   function confirmar() {
     return !alterado.current || window.confirm('Descartar as alterações ainda não salvas?')
@@ -93,24 +154,91 @@ export function MesaLeads({ leads, aoAtualizar, cabecalho, barra, rodape, seleci
     focarFicha.current = false
   }, [computador, fichaMovel, lead?.id])
 
-  // Pelo teclado, abrir leva o foco para a ficha: senão seria preciso passar pela lista inteira.
   function abrir(id: string, teclado: boolean) {
     if (id === lead?.id) {
+      aoBalancar(id)
       if (teclado) ficha.current?.focus({ preventScroll: true })
       return
     }
     if (!confirmar()) return
+    alterado.current = false
+    if (lead) {
+      const antes = leads.findIndex((item) => item.id === lead.id)
+      const depois = leads.findIndex((item) => item.id === id)
+      setTroca({ id, direcao: depois >= antes ? 1 : -1 })
+    }
+    aoBalancar(id)
+    setIdEscrever(null)
     focarFicha.current = teclado
-    if (!computador) retorno.current = { id, y: window.scrollY }
+
     const novos = new URLSearchParams(params)
     novos.set('lead', id)
-    setParams(novos, { replace: computador, state: { veioDaLista: !computador } })
+
+    if (!computador) {
+      if (!fichaMovel) {
+        retorno.current = { id, y: window.scrollY }
+        setParams(novos, { replace: false, state: { veioDaLista: true } })
+      } else {
+        if (retorno.current) retorno.current = { id, y: retorno.current.y }
+        setParams(novos, { replace: true, state: estadoRota?.veioDaLista ? { veioDaLista: true } : null })
+      }
+      return
+    }
+
+    setParams(novos, { replace: true })
   }
 
   function voltar() {
-    if (local.state?.veioDaLista) {
+    if (!confirmar()) return
+    alterado.current = false
+    if (estadoRota?.veioDaLista) {
       navegar(-1)
-    } else if (confirmar()) {
+    } else {
+      const novos = new URLSearchParams(params)
+      novos.delete('lead')
+      setParams(novos, { replace: true })
+    }
+  }
+
+  function limparLeadUrl() {
+    setTroca(null)
+    setIdEscrever(null)
+    if (!params.has('lead')) return
+    const novos = new URLSearchParams(params)
+    novos.delete('lead')
+    setParams(novos, { replace: true })
+  }
+
+  async function pedirExclusao(ids: string[]) {
+    if (ids.length === 0 || !confirmar()) return
+    alterado.current = false
+    const listaAntes = leads
+    const abertoAntes = lead
+    const excluidos = await aoExcluir(ids)
+    if (!excluidos || excluidos.length === 0) return
+
+    const removidos = new Set(excluidos)
+    if (!abertoAntes || !removidos.has(abertoAntes.id)) return
+
+    const indice = listaAntes.findIndex((item) => item.id === abertoAntes.id)
+    const vizinha =
+      listaAntes.slice(indice + 1).find((item) => !removidos.has(item.id)) ??
+      [...listaAntes.slice(0, Math.max(0, indice))].reverse().find((item) => !removidos.has(item.id))
+
+    if (computador) {
+      const novos = new URLSearchParams(params)
+      if (vizinha) novos.set('lead', vizinha.id)
+      else novos.delete('lead')
+      setParams(novos, { replace: true })
+      return
+    }
+
+    if (retorno.current && removidos.has(retorno.current.id)) {
+      retorno.current = vizinha ? { id: vizinha.id, y: retorno.current.y } : null
+    }
+    if (estadoRota?.veioDaLista) {
+      navegar(-1)
+    } else {
       const novos = new URLSearchParams(params)
       novos.delete('lead')
       setParams(novos, { replace: true })
@@ -122,23 +250,61 @@ export function MesaLeads({ leads, aoAtualizar, cabecalho, barra, rodape, seleci
   }
 
   return (
-    <>
-      <div hidden={fichaMovel}>{cabecalho(confirmar)}</div>
-      <div className={lead ? 'mesa-leads' : undefined}>
-        <div ref={lista} hidden={fichaMovel} className="min-w-0">
-          {barra?.(confirmar)}
-          {leads.length > 0 && <ListaLeads leads={leads} atual={lead?.id} aoAbrir={abrir}
-            selecionados={selecionados} aoMarcar={aoMarcar} marcacaoBloqueada={marcacaoBloqueada} />}
-          {rodape?.(confirmar)}
-        </div>
-        {lead && (
-          <section ref={ficha} tabIndex={-1} aria-label={lead.nome} className="ficha-lead">
-            {fichaMovel && <button type="button" className="vidro botao-voltar" onClick={voltar}>Voltar para a lista</button>}
-            {!fichaMovel && <button type="button" className="botao sr-only focus:not-sr-only focus:mb-3" onClick={focarLista}>Voltar para a lista</button>}
-            <FichaLead key={lead.id} lead={lead} aoAtualizar={aoAtualizar} tituloPrincipal={fichaMovel} alterado={alterado} />
-          </section>
+    <div className="mesa-leads">
+      <div ref={lista} hidden={fichaMovel} className="min-w-0">
+        {cabecalho({ confirmar, pedirExclusao, limparLeadUrl })}
+        {corpoLista}
+        {leads.length > 0 && (
+          <ListaLeads
+            leads={leads}
+            atual={lead?.id}
+            esmaecida={esmaecida}
+            balancando={balancando}
+            aoFimBalanco={() => aoBalancar(null)}
+            aoAbrir={abrir}
+            selecionados={selecionados}
+            aoMarcar={aoMarcar}
+            marcacaoBloqueada={marcacaoBloqueada}
+          />
         )}
+        {rodape?.(confirmar)}
       </div>
-    </>
+      {lead && (
+        <section
+          ref={ficha}
+          tabIndex={-1}
+          aria-label={lead.nome}
+          data-flutua={!fichaMovel || undefined}
+          className={fichaMovel ? 'ficha-lead ficha-movel' : 'ficha-lead'}
+        >
+          {!fichaMovel && (
+            <button type="button" className="botao sr-only focus:not-sr-only focus:mb-3" onClick={focarLista}>
+              Voltar para a lista
+            </button>
+          )}
+          <Fachada leads={leads} atual={lead} movel={fichaMovel} aoIr={(id) => abrir(id, false)} aoVoltar={voltar} />
+          <div
+            key={lead.id}
+            className="ficha-miolo"
+            data-trocou={troca?.id === lead.id || undefined}
+            style={troca?.id === lead.id ? ({ '--troca-de': `${troca.direcao * 14}px` } as CSSProperties) : undefined}
+          >
+            <FichaLead
+              key={lead.id}
+              lead={lead}
+              proxima={proximaParaFalar(leads, lead.id)}
+              aoAtualizar={aoAtualizar}
+              aoIr={(id) => abrir(id, false)}
+              aoExcluir={(alvo) => {
+                void pedirExclusao([alvo.id])
+              }}
+              tituloPrincipal={fichaMovel}
+              alterado={alterado}
+              escrever={idEscrever === lead.id}
+            />
+          </div>
+        </section>
+      )}
+    </div>
   )
 }

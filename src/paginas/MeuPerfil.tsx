@@ -1,97 +1,271 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useLocation } from 'react-router'
 import { api, ErroApi } from '../lib/api'
+import { useSessao } from '../lib/sessao'
 import { supabase } from '../lib/supabase'
+import '../estilos/conta.css'
 
-type Perfil = { nome: string; empresa: string; oferta: string; cidade: string; exemplosTexto: string }
+type Perfil = {
+  nome: string
+  oferta: string
+  empresa: string
+  cidade: string
+  exemplosTexto: string
+}
 
-const campos: Array<{ chave: keyof Perfil; rotulo: string; dica: string; grande?: boolean }> = [
-  { chave: 'nome', rotulo: 'Seu nome', dica: 'Como você assina as mensagens.' },
-  { chave: 'empresa', rotulo: 'Empresa', dica: 'Pode ficar em branco.' },
-  { chave: 'oferta', rotulo: 'O que você oferece', dica: 'Ex.: sites para comércio local.' },
-  { chave: 'cidade', rotulo: 'Sua cidade', dica: 'Pode ficar em branco.' },
-  { chave: 'exemplosTexto', rotulo: 'Exemplos de mensagens suas', dica: 'Opcional. A IA copia o seu jeito de escrever.', grande: true },
+const CAMPOS: Array<{ chave: keyof Perfil; rotulo: string; dica: string; grande?: boolean }> = [
+  { chave: 'nome', rotulo: 'Seu nome', dica: 'Como você assina.' },
+  { chave: 'oferta', rotulo: 'O que você vende?', dica: 'Ex.: sites para comércio local.' },
+  { chave: 'empresa', rotulo: 'Nome da sua empresa', dica: 'Opcional.' },
+  { chave: 'cidade', rotulo: 'Sua cidade', dica: 'Opcional.' },
+  {
+    chave: 'exemplosTexto',
+    rotulo: 'Exemplos de mensagens suas',
+    dica: 'Opcional. Cole uma ou duas mensagens que você já mandou para a IA escrever do seu jeito.',
+    grande: true,
+  },
 ]
 
+function limparTrecho(texto: string) {
+  return texto.trim().replace(/[.!?]+$/, '').trim()
+}
+
+function Trecho({ valor, realcado }: { valor: string; realcado: boolean }) {
+  return realcado ? <mark className="realce-previa">{valor}</mark> : <>{valor}</>
+}
+
+function PreviaMensagem({ perfil, ativo }: { perfil: Perfil; ativo: keyof Perfil | null }) {
+  const nome = limparTrecho(perfil.nome)
+  const empresa = limparTrecho(perfil.empresa)
+  const oferta = limparTrecho(perfil.oferta)
+  const cidade = limparTrecho(perfil.cidade)
+
+  return (
+    <section aria-labelledby="titulo-previa" className="min-w-0">
+      <h2 id="titulo-previa" className="titulo-parte">Sua mensagem começa assim</h2>
+      <div className="balao-conversa mt-3">
+        <p>
+          {nome && empresa ? (
+            <>Oi! Aqui é <Trecho valor={nome} realcado={ativo === 'nome'} />, da <Trecho valor={empresa} realcado={ativo === 'empresa'} />. </>
+          ) : nome ? (
+            <>Oi! Aqui é <Trecho valor={nome} realcado={ativo === 'nome'} />. </>
+          ) : empresa ? (
+            <>Oi! Aqui é da <Trecho valor={empresa} realcado={ativo === 'empresa'} />. </>
+          ) : (
+            <>Oi! </>
+          )}
+          Vi a Padaria Aurora no mapa.{' '}
+          {oferta && cidade ? (
+            <>Eu vendo <Trecho valor={oferta} realcado={ativo === 'oferta'} /> aqui em <Trecho valor={cidade} realcado={ativo === 'cidade'} />. </>
+          ) : oferta ? (
+            <>Eu vendo <Trecho valor={oferta} realcado={ativo === 'oferta'} />. </>
+          ) : cidade ? (
+            <>Atendo aqui em <Trecho valor={cidade} realcado={ativo === 'cidade'} />. </>
+          ) : null}
+          Posso te mostrar uma ideia?
+        </p>
+      </div>
+      <p className="mt-3 text-xs text-stone-500">Exemplo. A IA muda o texto para cada empresa.</p>
+    </section>
+  )
+}
+
 export function MeuPerfil() {
+  const sessao = useSessao()
+  const local = useLocation()
+  const idBase = useId()
+  const [salvo, setSalvo] = useState<Perfil | null>(null)
   const [perfil, setPerfil] = useState<Perfil | null>(null)
+  const [campoAtivo, setCampoAtivo] = useState<keyof Perfil | null>(null)
+  const [salvando, setSalvando] = useState(false)
+  const [salvoAgora, setSalvoAgora] = useState(false)
   const [errosCampo, setErrosCampo] = useState<Record<string, string>>({})
-  const [aviso, setAviso] = useState('')
+  const [erroGeral, setErroGeral] = useState('')
+  const formRef = useRef<HTMLFormElement>(null)
+
+  const mudou = Boolean(
+    perfil && salvo && CAMPOS.some(({ chave }) => perfil[chave] !== salvo[chave]),
+  )
+  const mudouRef = useRef(false)
+  mudouRef.current = mudou
 
   useEffect(() => {
-    api<{ perfil: Perfil }>('GET', '/perfil').then((r) => setPerfil(r.perfil)).catch((e: ErroApi) => setAviso(e.message))
+    let vivo = true
+    api<{ perfil: Perfil }>('GET', '/perfil')
+      .then((r) => {
+        if (!vivo) return
+        setSalvo(r.perfil)
+        setPerfil(r.perfil)
+      })
+      .catch((e: Error) => {
+        if (vivo) setErroGeral(e.message)
+      })
+    return () => {
+      vivo = false
+    }
   }, [])
 
-  async function salvar(e: FormEvent) {
-    e.preventDefault()
-    if (!perfil) return
-    setErrosCampo({})
-    setAviso('')
-    try {
-      const r = await api<{ perfil: Perfil }>('PUT', '/perfil', perfil)
-      setPerfil(r.perfil)
-      setAviso('Perfil salvo.')
-    } catch (erro) {
-      if (erro instanceof ErroApi) {
-        setErrosCampo(erro.campos ?? {})
-        setAviso(erro.message)
+  // Protege contra sair sem salvar por menu, links, botão Voltar, fechar aba ou Sair.
+  useEffect(() => {
+    const indice = window.history.state?.idx
+    let restaurando = false
+    const confirmar = () => !mudouRef.current || window.confirm('Descartar as alterações ainda não salvas?')
+
+    function aoVoltar(evento: PopStateEvent) {
+      if (restaurando) {
+        restaurando = false
+        evento.stopImmediatePropagation()
+        return
       }
+      const destino = evento.state?.idx
+      if (!Number.isInteger(indice) || !Number.isInteger(destino) || indice === destino || confirmar()) return
+      evento.stopImmediatePropagation()
+      restaurando = true
+      window.history.go(indice - destino)
+    }
+
+    function aoClicar(evento: MouseEvent) {
+      const alvo = evento.target instanceof Element && evento.target.closest('a[href]:not([target]), [data-sair]')
+      if (!alvo || evento.ctrlKey || evento.metaKey || evento.shiftKey) return
+      if (/^(tel|mailto):/.test(alvo.getAttribute('href') ?? '') || confirmar()) return
+      evento.preventDefault()
+      evento.stopPropagation()
+    }
+
+    function aoSair(evento: BeforeUnloadEvent) {
+      if (!mudouRef.current) return
+      evento.preventDefault()
+      evento.returnValue = ''
+    }
+
+    window.addEventListener('popstate', aoVoltar, true)
+    document.addEventListener('click', aoClicar, true)
+    window.addEventListener('beforeunload', aoSair)
+    return () => {
+      window.removeEventListener('popstate', aoVoltar, true)
+      document.removeEventListener('click', aoClicar, true)
+      window.removeEventListener('beforeunload', aoSair)
+    }
+  }, [local.key])
+
+  function atualizarCampo(chave: keyof Perfil, valor: string) {
+    if (!perfil) return
+    setPerfil({ ...perfil, [chave]: valor })
+    setSalvoAgora(false)
+    setErroGeral('')
+    if (errosCampo[chave]) {
+      const copia = { ...errosCampo }
+      delete copia[chave]
+      setErrosCampo(copia)
     }
   }
 
-  async function copiarToken() {
-    const { data } = await supabase.auth.getSession()
-    const token = data.session?.access_token
-    if (!token) return setAviso('Você não está logado.')
-    await navigator.clipboard.writeText(token)
-    setAviso('Token copiado. No Postman: Authorization → Bearer Token → cole. Ele vale por 1 hora.')
+  async function salvar(evento: FormEvent) {
+    evento.preventDefault()
+    if (!perfil || !mudou || salvando) return
+    setSalvando(true)
+    setSalvoAgora(false)
+    setErrosCampo({})
+    setErroGeral('')
+    try {
+      const r = await api<{ perfil: Perfil }>('PUT', '/perfil', perfil)
+      setSalvo(r.perfil)
+      setPerfil(r.perfil)
+      setSalvoAgora(true)
+    } catch (erro) {
+      if (erro instanceof ErroApi) {
+        const campos = erro.campos ?? {}
+        setErrosCampo(campos)
+        const primeiroComErro = CAMPOS.find(({ chave }) => Boolean(campos[chave]))
+        if (primeiroComErro) {
+          formRef.current?.querySelector<HTMLElement>(`[name="${primeiroComErro.chave}"]`)?.focus()
+        } else {
+          setErroGeral(erro.message)
+        }
+      } else {
+        setErroGeral('Não consegui salvar seus dados. Tente de novo.')
+      }
+    } finally {
+      setSalvando(false)
+    }
   }
 
-  return (
-    <div>
-      <h1 className="titulo-tela">Meu perfil</h1>
-      <p className="mt-1 text-sm text-stone-600">A IA usa estes dados para escrever as mensagens em seu nome.</p>
+  const anonimo = Boolean(sessao?.user.is_anonymous)
+  const email = sessao?.user.email ?? ''
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
-      {perfil && (
-        <form onSubmit={salvar} className="cartao space-y-4">
-          {campos.map((c) => (
-            <label key={c.chave} className="block">
-              <span className="text-sm font-medium">{c.rotulo}</span>
-              {c.grande ? (
-                <textarea
-                  rows={4}
-                  value={perfil[c.chave]}
-                  onChange={(e) => setPerfil({ ...perfil, [c.chave]: e.target.value })}
-                  className="campo mt-1 w-full"
-                />
-              ) : (
-                <input
-                  value={perfil[c.chave]}
-                  onChange={(e) => setPerfil({ ...perfil, [c.chave]: e.target.value })}
-                  className="campo mt-1 w-full"
-                />
+  return (
+    <div className="tela-conta">
+      <header className="cabecalho-conta">
+        <h1 className="titulo-tela">Meus dados</h1>
+        <p>Uso isto para dar a nota e escrever as mensagens em seu nome.</p>
+      </header>
+
+      {perfil ? (
+        <div className="grade-perfil">
+          <form ref={formRef} onSubmit={salvar} noValidate className="cartao min-w-0 space-y-4">
+            {CAMPOS.map((c) => {
+              const erro = errosCampo[c.chave]
+              const idAjuda = `${idBase}-${c.chave}-ajuda`
+              const propsComuns = {
+                name: c.chave,
+                value: perfil[c.chave],
+                onChange: (e: { target: { value: string } }) => atualizarCampo(c.chave, e.target.value),
+                onFocus: () => setCampoAtivo(c.chave),
+                onBlur: () => setCampoAtivo((atual) => (atual === c.chave ? null : atual)),
+                'aria-invalid': Boolean(erro) || undefined,
+                'aria-describedby': idAjuda,
+                className: `campo mt-1 w-full ${erro ? 'campo-invalido' : ''}`,
+              }
+              return (
+                <label key={c.chave} className="block">
+                  <span className="text-sm font-semibold">{c.rotulo}</span>
+                  {c.grande ? <textarea rows={4} {...propsComuns} /> : <input {...propsComuns} />}
+                  <span
+                    id={idAjuda}
+                    role={erro ? 'alert' : undefined}
+                    className={`mt-1 block text-xs ${erro ? 'font-medium text-red-700' : 'text-stone-500'}`}
+                  >
+                    {erro ?? c.dica}
+                  </span>
+                </label>
+              )
+            })}
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <button type="submit" disabled={!mudou || salvando} className="botao-principal">
+                Salvar meus dados
+              </button>
+              {salvoAgora && (
+                <span role="status" className="text-sm font-medium text-stone-700">
+                  Dados salvos.
+                </span>
               )}
-              <span className={`mt-1 block text-xs ${errosCampo[c.chave] ? 'text-red-700' : 'text-stone-500'}`}>
-                {errosCampo[c.chave] ?? c.dica}
-              </span>
-            </label>
-          ))}
-          <button className="botao-principal">Salvar</button>
-        </form>
+              {erroGeral && (
+                <span role="alert" className="text-sm text-red-700">
+                  {erroGeral}
+                </span>
+              )}
+            </div>
+          </form>
+
+          <PreviaMensagem perfil={perfil} ativo={campoAtivo} />
+        </div>
+      ) : erroGeral ? (
+        <p role="alert" className="text-sm text-red-700">{erroGeral}</p>
+      ) : (
+        <p role="status" className="text-sm text-concreto">Carregando seus dados…</p>
       )}
 
-      <section className="px-1 lg:pt-4">
-        <h2 className="text-sm font-semibold">Testar a API no Postman</h2>
-        <p className="mt-1 text-sm text-stone-600">
-          Copia o token da sua sessão. Com ele, o Postman faz os pedidos como se fosse você.
-        </p>
-        <button onClick={copiarToken} className="botao mt-3">
-          Copiar token para o Postman
-        </button>
-      </section>
-      </div>
-
-      {aviso && <p role="status" className="mt-4 text-sm text-stone-700">{aviso}</p>}
+      {sessao && (
+        <footer className="rodape-conta">
+          <p className="text-stone-600">
+            {anonimo ? 'Você está na demonstração.' : email ? `Você entrou como ${email}` : 'Você entrou na sua conta.'}
+          </p>
+          <button type="button" data-sair onClick={() => supabase.auth.signOut()} className="botao">
+            Sair
+          </button>
+        </footer>
+      )}
     </div>
   )
 }
