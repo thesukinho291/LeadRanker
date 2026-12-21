@@ -46,11 +46,17 @@ describe('calcularNota', () => {
     expect(calcularNota({ ...forte, ia, rede: true }).partes.combina).toBe(5)
   })
 
-  it('rede e falta de contato travam no máximo em Médio', () => {
+  it('franquia fica em Frio, rede local e falta de contato travam em Médio', () => {
     const confianca = Object.fromEntries(Object.keys(A.confianca).map((c) => [c, { nivel: 'alta', origem: 'mapa', motivo: '' }])) as DadosParaNota['confianca']
     const entrada = { ...A, ia, confianca, site: { ...site, temFormulario: false } }
     expect(calcularNota(entrada).classificacao).toBe('quente')
-    expect(calcularNota({ ...entrada, rede: true, motivoRede: 'Nome de franquia.' })).toMatchObject({ nota: 49, classificacao: 'medio' })
+    for (const motivoRede of ["nome contém 'sorridents'", 'possui marca cadastrada no OSM']) {
+      expect(calcularNota({ ...entrada, rede: true, motivoRede })).toMatchObject({ nota: 25, classificacao: 'frio' })
+    }
+    // Três lojas com o mesmo nome podem ser de um dono só, da própria cidade.
+    for (const motivoRede of ['nome aparece 3 vezes nesta busca', 'tag branch indica filial', '']) {
+      expect(calcularNota({ ...entrada, rede: true, motivoRede })).toMatchObject({ nota: 49, classificacao: 'medio' })
+    }
     expect(calcularNota({ ...entrada, telefone: '' })).toMatchObject({ nota: 49, classificacao: 'medio' })
   })
 

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FonteOpenStreetMap, CidadeNaoEncontrada, MapaIndisponivel, type CacheMapa } from '../../server/fontes/openstreetmap'
 import { filtrosPorNicho, pareceSupermercado } from '../../server/fontes/filtros'
+import { detectarRede } from '../../server/fontes/rede'
 import type { EmpresaBruta } from '../../server/fontes/tipos'
 
 const nominatimSorocaba = [{ boundingbox: ['-23.6', '-23.4', '-47.6', '-47.3'] }]
@@ -315,6 +316,14 @@ describe('FonteOpenStreetMap', () => {
     const { fonte } = montar({ overpass: Response.json({ elements: nomes.map((name, i) => elemento(i + 1, { name })) }) })
     const r = await fonte.buscar('Sorocaba', 'Dentista', 10)
     expect(r.filter((e) => e.rede).map((e) => e.nome).sort()).toEqual(['Odonto Company', 'Orthopride Centro', 'Sorridents'])
+  })
+
+  it('sobrenome, rua ou palavra comum igual a uma marca não vira rede', () => {
+    const rede = (name: string) => detectarRede({ name }, new Map()).rede
+    const locais = ['Dr. Renner Silva', 'Clínica Habib', 'Padaria Extraordinária', 'Atacadão das Tintas', 'Clínica Riachuelo', 'Sacolão Pague Menos', 'Padaria Pão de Açúcar']
+    const marcas = ["Habib's", 'Lojas Renner Centro', "McDonald's", 'Assaí Atacadista', 'Extra', 'Mercado Extra Campolim', 'Atacadão', "Sam's Club", 'Farmácias Pague Menos', 'Minuto Pão de Açúcar', 'Smart Fit']
+    expect(locais.filter(rede)).toEqual([])
+    expect(marcas.filter((nome) => !rede(nome))).toEqual([])
   })
 
   it('marca conhecida vira rede', async () => {

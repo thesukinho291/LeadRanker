@@ -1,4 +1,5 @@
 import type { ResultadoIa } from '../ia/validar.js'
+import { matrizDecide } from '../fontes/rede.js'
 import type { Confianca } from '../qualidade/confianca.js'
 import { normalizarTelefone } from '../qualidade/telefone.js'
 import type { AnaliseSite } from '../site/analisarSite.js'
@@ -96,6 +97,7 @@ export function calcularNota(d: DadosParaNota): ResultadoNota {
   let nota = falar + combina + funcionando + confiaveis
   if (!falar || d.rede || nivelCombina === 'baixa') nota = Math.min(nota, 49)
   if (d.rede) motivos.push(d.motivoRede ? 'Possível rede ou franquia. ' + d.motivoRede : 'Possível rede ou franquia.')
+  if (d.rede && matrizDecide(d.motivoRede)) nota = Math.min(nota, 25)
   if (d.ia?.parece_ativa === 'nao') nota = Math.min(nota, 29)
 
   return { nota, partes: { falar, combina, funcionando, confiaveis, provisoria }, classificacao: classificar(nota), motivos: motivos.slice(0, 8) }
