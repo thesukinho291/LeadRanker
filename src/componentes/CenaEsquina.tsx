@@ -34,11 +34,12 @@ export function CenaEsquina({ children }: { children: (imagens: boolean) => Reac
     const canvas = tela.current!
     const permiteCena = matchMedia('(width >= 768px) and (prefers-reduced-motion: no-preference)')
     let limpar = () => {}
+    let placaCaiu = false
 
     function escolherModo() {
       limpar()
       limpar = () => {}
-      if (!permiteCena.matches) {
+      if (!permiteCena.matches || placaCaiu) {
         setModo('imagens')
         return
       }
@@ -81,16 +82,21 @@ export function CenaEsquina({ children }: { children: (imagens: boolean) => Reac
             cena.progresso(Math.min(1, Math.max(0, progresso)))
           }
 
+          // Se a placa de vídeo derrubou a cena, ficamos nas imagens até recarregar a página.
+          function aoPerderPlaca() {
+            placaCaiu = true
+            usarImagens()
+          }
           destruirCena = () => {
             window.removeEventListener('scroll', atualizar)
             window.removeEventListener('resize', atualizar)
-            canvas.removeEventListener('webglcontextlost', usarImagens)
+            canvas.removeEventListener('webglcontextlost', aoPerderPlaca)
             cena.destruir()
             destruirCena = () => {}
           }
           window.addEventListener('scroll', atualizar, { passive: true })
           window.addEventListener('resize', atualizar)
-          canvas.addEventListener('webglcontextlost', usarImagens)
+          canvas.addEventListener('webglcontextlost', aoPerderPlaca)
           atualizar()
           quadroPendente = requestAnimationFrame(() => setModo('cena'))
         } catch {

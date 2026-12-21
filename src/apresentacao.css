@@ -58,6 +58,10 @@
   cursor: wait;
 }
 
+.apresentacao :is(a, button) {
+  scroll-margin-top: 6rem;
+}
+
 .apresentacao :focus-visible {
   outline: 2px solid var(--color-asfalto);
   outline-offset: 3px;
@@ -176,7 +180,7 @@
 .apresentacao-leads small {
   font-size: .75rem;
   font-weight: 650;
-  color: var(--color-toldo);
+  color: #14532d;
 }
 
 .apresentacao-fecho {
@@ -252,10 +256,11 @@
   }
 
   .apresentacao-trecho:not([data-modo="imagens"]) .apresentacao-bloco {
-    height: 100svh;
+    min-height: 100svh;
     align-content: center;
     grid-template-columns: minmax(0, calc(34vw - var(--margem)));
-    padding-block: 0;
+    /* Deixa livre a faixa do menu fixo, mesmo em janela baixa ou com zoom. */
+    padding-block: 5.5rem;
   }
 
   .apresentacao-trecho:not([data-modo="imagens"]) .apresentacao-painel {

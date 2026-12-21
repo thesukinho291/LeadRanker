@@ -7,19 +7,28 @@ export function useEntrar() {
 
   async function entrarComGoogle() {
     setErro('')
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: window.location.origin },
-    })
-    if (error) setErro('Não consegui abrir o login do Google. Tente de novo.')
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: window.location.origin },
+      })
+      if (error) throw error
+    } catch {
+      setErro('Não consegui abrir o login do Google. Tente de novo.')
+    }
   }
 
   async function verDemonstracao() {
     setErro('')
     setCarregando(true)
-    const { error } = await supabase.auth.signInAnonymously()
-    setCarregando(false)
-    if (error) setErro('Não consegui abrir a demonstração agora. Tente de novo em instantes.')
+    try {
+      const { error } = await supabase.auth.signInAnonymously()
+      if (error) throw error
+    } catch {
+      setErro('Não consegui abrir a demonstração agora. Tente de novo em instantes.')
+    } finally {
+      setCarregando(false)
+    }
   }
 
   return { erro, carregando, entrarComGoogle, verDemonstracao }
