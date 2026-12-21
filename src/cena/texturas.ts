@@ -1,5 +1,5 @@
 import * as T from 'three'
-import '@fontsource-variable/archivo/index.css'
+import '@fontsource-variable/archivo/wdth.css'
 
 export function placa(p:T.Object3D, x:number, y:number, z:number, w:number, h:number, fundo:string, tinta:string, texto:string, sub=''){
   const canvas=document.createElement('canvas')
