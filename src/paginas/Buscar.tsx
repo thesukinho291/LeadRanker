@@ -387,7 +387,7 @@ export function Buscar({ anonimo = false, nomeDoLogin = '' }: { anonimo?: boolea
     <div className="buscar">
       <p role="status" className="sr-only">{anuncio}</p>
 
-      <section className="buscar-fala">
+      <section className={fase.tipo === 'achou' ? 'buscar-fala buscar-fala-achou' : 'buscar-fala'}>
         {fase.tipo === 'achou' && empresa ? (
           <>
             <div className="buscar-topo-achou">

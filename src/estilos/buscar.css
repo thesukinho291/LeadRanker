@@ -246,16 +246,23 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* As setas ficam presas embaixo: não fogem do dedo quando o texto de cima muda de tamanho. */
+  /* No celular as setas ficam entre o letreiro e a nota, que mudam de lugar com a altura da rua. */
   .buscar-palco {
     --beira: max(12px, calc((100% - 1240px) / 2 + 32px));
-    --altura-setas: 215px;
+    --altura-setas: calc(58% - 22px);
     position: relative;
     display: grid;
     width: 100%;
     min-height: 300px;
     flex: 1;
     grid-template-rows: minmax(0, 1fr);
+  }
+
+  /* No computador sobra asfalto dos lados do menu: ali as setas não cobrem nome nem nota. */
+  @media (min-width: 1024px) {
+    .buscar-palco {
+      --altura-setas: max(18px, 7%);
+    }
   }
 
   @media (min-width: 350px) and (max-width: 1023px) {
@@ -310,6 +317,34 @@
 
     .buscar-palco {
       min-height: 340px;
+    }
+  }
+
+  /* Celular com as barras do navegador à mostra: o resultado encolhe e a loja aparece inteira acima do menu. */
+  @media (max-width: 1023px) and (max-height: 729px) {
+    .buscar-fala-achou {
+      min-height: 15.5rem;
+    }
+
+    .buscar-fala-achou + .buscar-palco {
+      min-height: 250px;
+    }
+  }
+
+  @media (max-width: 374px) {
+    .buscar-acoes > :is(.botao, .botao-principal) {
+      padding-inline: 0.75rem;
+    }
+  }
+
+  /* Janela baixa, como a de um notebook: a rua cabe inteira e o menu não fica por cima das lojas. */
+  @media (min-width: 1024px) and (max-height: 720px) {
+    .buscar-fala {
+      min-height: 15.5rem;
+    }
+
+    .buscar-palco {
+      min-height: 260px;
     }
   }
 }

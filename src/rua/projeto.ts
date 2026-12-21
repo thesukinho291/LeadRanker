@@ -43,8 +43,10 @@ export function linhas(nome:string) {
 }
 
 export function quadro(w:number,h:number,ficha:boolean) {
-  const largura=ficha?Math.max(8.6,Math.min(15,w/49)):Math.max(8.6,Math.min(24,w/h*9.4))
+  const cabe=ficha?5.65:9
+  const perto=ficha?Math.min(15,w/49):Math.min(24,w/h*9.4)
+  // Faixa baixa: afasta a câmera e mostra mais lojas. Espreme a altura só até 20%, senão elas saem achatadas.
+  const largura=Math.max(8.6,perto,Math.min(33,.8*cabe*w/h))
   const altura=largura*h/w
-  const escala=Math.min(1,altura/(ficha?5.65:9))
-  return {largura,altura,escala,base:ficha?.94:.715}
+  return {largura,altura,escala:Math.min(1,altura/cabe),base:ficha?.94:.715}
 }

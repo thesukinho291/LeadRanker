@@ -57,7 +57,23 @@ it('monta vitrines com porta aberta inclusive no frio',()=>{
   liberar(ponta(-1))
 })
 
-it.each([[390,200,true],[720,232,true],[390,390,false],[1440,560,false]] as const)(
+it.each([[1440,544],[1536,374],[1366,302],[1280,292],[390,375],[390,200],[390,152],[360,128]] as const)(
+  'em %sx%s as lojas não saem achatadas',(w,h)=>{
+    const ficha=h<=232
+    expect(quadro(w,h,ficha).escala).toBeGreaterThanOrEqual(.79)
+  })
+
+it('na faixa mais larga ainda há rua, calçada e muro até a borda',()=>{
+  const campo=quadro(1366,302,false).largura
+  for(const g of [chao(),ponta(1)]){
+    const alcance=new T.Box3().setFromObject(g).max.x
+    // O piso acompanha a câmera de 3 em 3: pode estar até 1,5 para trás.
+    expect(alcance).toBeGreaterThan(campo*.62+1.5)
+    liberar(g)
+  }
+})
+
+it.each([[390,200,true],[720,232,true],[390,390,false],[1440,560,false],[1366,302,false],[390,152,true],[360,128,true]] as const)(
   'enquadra letreiro e nota em %sx%s',(w,h,ficha)=>{
     const q=quadro(w,h,ficha),camera=new T.PerspectiveCamera(28,w/h,.05,100)
     const dist=q.altura/(2*Math.tan(14*Math.PI/180))

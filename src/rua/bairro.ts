@@ -5,25 +5,25 @@ import {placa} from '../cena/texturas'
 export function chao(){
   const {raiz:g,b,fechar}=oficina()
   g.name='Calçada portuguesa'
-  // Um trecho de 36 m. O padrão se repete a cada 3 m.
+  // Um trecho de 45 m. O padrão se repete a cada 3 m.
   const pedras=new T.InstancedMesh(new T.PlaneGeometry(.147,.147).rotateX(-Math.PI/2),
-    new T.MeshStandardMaterial({roughness:.89}),240*12)
+    new T.MeshStandardMaterial({roughness:.89}),300*12)
   pedras.name='Pedras'
   pedras.receiveShadow=true
   const matriz=new T.Matrix4()
-  for(let i=-120;i<120;i++){
+  for(let i=-150;i<150;i++){
     for(let j=0;j<12;j++){
       const onda=Math.cos(j*.72+1.65*Math.sin(i*Math.PI/10))
       const tinta=onda>.42?0x403e39:(i+j)%3?0xd9d2bf:0xc8bfa9
-      const indice=(i+120)*12+j
+      const indice=(i+150)*12+j
       pedras.setMatrixAt(indice,matriz.makeTranslation((i+.5)*.15,0,(j+.5)*.15))
       pedras.setColorAt(indice,new T.Color(tinta))
     }
   }
   g.add(pedras)
-  for(let i=-30;i<30;i++) b(g,0xbdb8ac,(i+.5)*.6,-.09,1.88,.593,.18,.18)
-  b(g,0x676561,0,-.11,.88,36,.16,1.85)
-  for(let i=-6;i<6;i++) b(g,creme,(i+.5)*3,-.175,4.18,1.39,.012,.115)
+  for(let i=-38;i<38;i++) b(g,0xbdb8ac,(i+.5)*.6,-.09,1.88,.593,.18,.18)
+  b(g,0x676561,0,-.11,.88,45,.16,1.85)
+  for(let i=-8;i<8;i++) b(g,creme,(i+.5)*3,-.175,4.18,1.39,.012,.115)
   fechar()
   const asfalto=new T.Mesh(new T.PlaneGeometry(60,34),new T.MeshStandardMaterial({
     color:0x4b515b,roughness:.95,bumpMap:grao(),bumpScale:.022,
@@ -59,10 +59,10 @@ export function poste(cidade:string){
 export function ponta(lado:number){
   const {raiz:g,b,fio,fechar}=oficina()
   g.name='Muro e árvore'
-  b(g,0xc1c9b2,lado*8,1.16,-.32,16,2.32,.42)
-  b(g,creme,lado*8,2.33,-.32,16,.11,.51)
-  b(g,0x597c70,lado*8,.21,-.1,16,.42,.075)
-  for(let i=0;i<8;i++) b(g,0xe0deca,lado*(.15+i*2),1.18,-.09,.23,2.42,.14)
+  b(g,0xc1c9b2,lado*12,1.16,-.32,24,2.32,.42)
+  b(g,creme,lado*12,2.33,-.32,24,.11,.51)
+  b(g,0x597c70,lado*12,.21,-.1,24,.42,.075)
+  for(let i=0;i<12;i++) b(g,0xe0deca,lado*(.15+i*2),1.18,-.09,.23,2.42,.14)
   const x=lado*(lado<0?1.6:3.3)
   b(g,creme,x,.07,.81,.99,.14,.94,'borda')
   b(g,0x68523b,x,.15,.81,.83,.03,.78)

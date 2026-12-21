@@ -24,7 +24,6 @@ export function criarRua(canvas:HTMLCanvasElement,leve:boolean){
   sol.target.position.set(0,1,0)
   mundo.add(sol.target)
   if(leve) sol.shadow.mapSize.set(1024,1024)
-  Object.assign(sol.shadow.camera,{left:-17,right:16})
   r.shadowMap.enabled=true
   r.shadowMap.type=T.PCFShadowMap
   r.shadowMap.autoUpdate=false
@@ -135,18 +134,30 @@ export function criarRua(canvas:HTMLCanvasElement,leve:boolean){
     pedir()
   }
 
+  // A sombra cobre só o trecho que aparece: menor, ela fica mais nítida.
+  function sombrear(lado:number){
+    const s=sol.shadow.camera
+    if(s.right===lado) return
+    s.left=-lado
+    s.right=lado
+    s.updateProjectionMatrix()
+    r.shadowMap.needsUpdate=true
+  }
+
   function reciclar(c:PropsRua['cena'],campo:number){
     const {perto,centro,largura:w,ultimo}=mapaRua
     const meio=perto(mov.x)
+    const vizinhas=campo>26?4:3
+    sombrear(campo>26?22:17)
     for(const [i,l] of lojas){
-      if(Math.abs(i-meio)>3 || !lojaEm(c,i)){
+      if(Math.abs(i-meio)>vizinhas || !lojaEm(c,i)){
         liberar(l.g)
         lojas.delete(i)
       }
     }
     let anima=false
     for(const foco of focos) foco.intensity=0
-    for(let i=meio-3;i<=meio+3;i++){
+    for(let i=meio-vizinhas;i<=meio+vizinhas;i++){
       const dados=i===0 && partida?partida:lojaEm(c,i)
       if(!dados) continue
       const chave=JSON.stringify([dados.id,dados.nome,dados.ramo,w(i)])
