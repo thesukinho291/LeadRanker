@@ -22,6 +22,7 @@ function montar(extra: Lead = {}) {
   }
   const gravados: Lead[] = []
   const repo: RepositorioLeads = {
+    contar: async () => { throw new Error('contar fora do cenário') },
     listar: async () => ({ leads: [lead], total: 1 }),
     pegar: async (_o, id) => (id === ID ? lead : null),
     atualizar: async (_o, id, valores) => {

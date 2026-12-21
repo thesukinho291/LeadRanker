@@ -1,4 +1,4 @@
-// Rotas de leads: listar, ver, editar, excluir, enviar e analisar. Todas pedem login (token de sessão ou chave lr_).
+// Rotas de leads: listar, resumir, ver, editar, excluir, enviar e analisar. Todas pedem login (token de sessão ou chave lr_).
 import { Hono, type MiddlewareHandler } from 'hono'
 import { z } from 'zod'
 import { autenticar as autenticarPadrao } from '../auth/autenticar.js'
@@ -89,6 +89,8 @@ export function criarRotasLeads(deps: DepsLeads = { autenticar: autenticarPadrao
     const { leads, total } = await deps.repo.listar(c.get('ownerId'), filtros)
     return c.json({ leads, pagina: filtros.pagina, total })
   })
+
+  rotas.get('/resumo', async (c) => c.json(await deps.repo.contar(c.get('ownerId'))))
 
   rotas.get('/:id', async (c) => {
     const lead = await deps.repo.pegar(c.get('ownerId'), c.req.param('id'))

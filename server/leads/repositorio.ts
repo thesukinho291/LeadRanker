@@ -14,7 +14,11 @@ export type FiltrosLeads = {
 
 export type Lead = Record<string, unknown>
 
+type Etapa = NonNullable<FiltrosLeads['etapa']>
+type ResumoLeads = { total: number; por_etapa: Record<Etapa, number> }
+
 export type RepositorioLeads = {
+  contar(ownerId: string): Promise<ResumoLeads>
   listar(ownerId: string, filtros: FiltrosLeads): Promise<{ leads: Lead[]; total: number }>
   pegar(ownerId: string, id: string): Promise<Lead | null>
   atualizar(ownerId: string, id: string, valores: Lead): Promise<Lead | null>
@@ -29,6 +33,28 @@ function semDono({ owner_id: _o, ...resto }: Lead): Lead {
 }
 
 export const repositorioLeads: RepositorioLeads = {
+  async contar(ownerId) {
+    const conta = daConta(ownerId)
+    const opcoes = { count: 'exact', head: true } as const
+
+    async function contarPorEtapa(etapa?: Etapa) {
+      const consulta = conta.select('leads', 'id', opcoes)
+      const { count, error } = await (etapa ? consulta.eq('etapa', etapa) : consulta)
+      if (error) throw error
+      return count ?? 0
+    }
+
+    const [total, novo, contatado, respondeu, fechou, perdido] = await Promise.all([
+      contarPorEtapa(),
+      contarPorEtapa('novo'),
+      contarPorEtapa('contatado'),
+      contarPorEtapa('respondeu'),
+      contarPorEtapa('fechou'),
+      contarPorEtapa('perdido'),
+    ])
+    return { total, por_etapa: { novo, contatado, respondeu, fechou, perdido } }
+  },
+
   async listar(ownerId, f) {
     const conta = daConta(ownerId)
     let consulta = conta.select('leads', '*', { count: 'exact' })
