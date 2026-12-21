@@ -33,7 +33,7 @@
   min-height: 44px;
   padding: .5rem .875rem;
   border: 1px solid transparent;
-  border-radius: .875rem;
+  border-radius: 999px;
   font-size: .9375rem;
   font-weight: 660;
   line-height: 1.2;
@@ -72,7 +72,7 @@
   margin: .5rem auto 0;
   padding: .625rem 1rem;
   border: 1px solid var(--color-borda);
-  border-radius: .875rem;
+  border-radius: 999px;
   background: var(--color-white);
   color: var(--color-red-800);
   font-size: .875rem;
@@ -133,21 +133,24 @@
 
 .apresentacao-painel {
   width: min(100%, 340px);
-  padding: .875rem 1rem;
   font-size: .875rem;
   line-height: 1.4;
   transition: opacity 300ms ease, transform 300ms ease;
 }
 
+.apresentacao-cartao {
+  padding: 1rem 1.25rem;
+}
+
 /* Em cima da maquete o vidro precisa de mais branco para o texto ficar legível. */
 @supports (backdrop-filter: blur(20px)) or (-webkit-backdrop-filter: blur(20px)) {
-  .vidro.apresentacao-painel {
+  .vidro.apresentacao-cartao {
     background: var(--vidro-cheio);
   }
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .vidro.apresentacao-painel {
+  .vidro.apresentacao-cartao {
     background: var(--vidro-liso);
   }
 }
@@ -157,7 +160,7 @@
   transform: translateY(12px);
 }
 
-.apresentacao-painel p + p {
+.apresentacao-cartao p + p {
   margin-top: .375rem;
 }
 

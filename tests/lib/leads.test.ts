@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { camposMudados, linkInstagram, linkSite, linkTelefone, type DadosEdicao } from '../../src/lib/leads'
+import { camposMudados, escolherLead, linkInstagram, linkSite, linkTelefone, type DadosEdicao } from '../../src/lib/leads'
+
+describe('escolherLead', () => {
+  const lista = [{ id: 'a' }, { id: 'b' }]
+
+  it.each([true, false])('abre um ID presente na lista (computador: %s)', (computador) => {
+    expect(escolherLead(lista, 'b', computador)).toBe(lista[1])
+    expect(escolherLead([], 'b', computador)).toBeUndefined()
+  })
+
+  it.each([null, 'fora'])('usa o primeiro no computador e volta à lista no celular para %s', (id) => {
+    expect(escolherLead(lista, id, true)).toBe(lista[0])
+    expect(escolherLead(lista, id, false)).toBeUndefined()
+  })
+})
 
 describe('camposMudados', () => {
   const lead = {

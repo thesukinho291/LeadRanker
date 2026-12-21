@@ -47,12 +47,13 @@ export function MeuPerfil() {
   }
 
   return (
-    <div className="max-w-xl">
-      <h1 className="text-lg font-semibold">Meu perfil</h1>
+    <div>
+      <h1 className="titulo-tela">Meu perfil</h1>
       <p className="mt-1 text-sm text-stone-600">A IA usa estes dados para escrever as mensagens em seu nome.</p>
 
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
       {perfil && (
-        <form onSubmit={salvar} className="mt-6 space-y-4">
+        <form onSubmit={salvar} className="cartao space-y-4">
           {campos.map((c) => (
             <label key={c.chave} className="block">
               <span className="text-sm font-medium">{c.rotulo}</span>
@@ -61,13 +62,13 @@ export function MeuPerfil() {
                   rows={4}
                   value={perfil[c.chave]}
                   onChange={(e) => setPerfil({ ...perfil, [c.chave]: e.target.value })}
-                  className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 text-sm"
+                  className="campo mt-1 w-full"
                 />
               ) : (
                 <input
                   value={perfil[c.chave]}
                   onChange={(e) => setPerfil({ ...perfil, [c.chave]: e.target.value })}
-                  className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 text-sm"
+                  className="campo mt-1 w-full"
                 />
               )}
               <span className={`mt-1 block text-xs ${errosCampo[c.chave] ? 'text-red-700' : 'text-stone-500'}`}>
@@ -75,21 +76,22 @@ export function MeuPerfil() {
               </span>
             </label>
           ))}
-          <button className="rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700">Salvar</button>
+          <button className="botao-principal">Salvar</button>
         </form>
       )}
 
-      <section className="mt-10 rounded-lg border border-stone-200 bg-white p-4">
+      <section className="px-1 lg:pt-4">
         <h2 className="text-sm font-semibold">Testar a API no Postman</h2>
         <p className="mt-1 text-sm text-stone-600">
           Copia o token da sua sessão. Com ele, o Postman faz os pedidos como se fosse você.
         </p>
-        <button onClick={copiarToken} className="mt-3 rounded-md border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-100">
+        <button onClick={copiarToken} className="botao mt-3">
           Copiar token para o Postman
         </button>
       </section>
+      </div>
 
-      {aviso && <p className="mt-4 text-sm text-stone-700">{aviso}</p>}
+      {aviso && <p role="status" className="mt-4 text-sm text-stone-700">{aviso}</p>}
     </div>
   )
 }

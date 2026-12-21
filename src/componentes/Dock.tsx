@@ -1,4 +1,5 @@
 import { Link, matchPath } from 'react-router'
+import { useLente } from '../lib/lente'
 
 const itens = [
   { para: '/buscar', nome: 'Buscar', icone: <><circle cx="10.5" cy="10.5" r="5.5" /><path d="m15 15 4 4" /></> },
@@ -11,7 +12,7 @@ export function Dock({ pathname, naIntegracao }: { pathname: string; naIntegraca
   const atual = itens.findIndex(({ para }) => para === '/integracao' ? naIntegracao : matchPath(para, pathname))
 
   return (
-    <nav id="dock-app" className="dock" aria-label="Navegação principal">
+    <nav ref={useLente()} id="dock-app" className="dock" aria-label="Navegação principal">
       <ul className="dock-itens">
         <li
           className="dock-marca"

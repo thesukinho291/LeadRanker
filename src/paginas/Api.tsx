@@ -49,30 +49,30 @@ export function Api() {
   return (
     <div className="space-y-8">
       <section>
-        <h1 className="text-lg font-semibold">API</h1>
+        <h1 className="titulo-tela">API</h1>
         <p className="mt-1 text-sm text-stone-600">
           Tudo o que as telas fazem dá para fazer pela API. Use uma chave no cabeçalho <code>Authorization: Bearer lr_...</code>.
         </p>
-        <button onClick={gerar} className="mt-4 rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700">
+        <button onClick={gerar} className="botao-principal mt-4">
           Gerar chave
         </button>
         {nova && (
-          <div className="mt-3 rounded-md border border-green-200 bg-green-50 p-3 text-sm">
+          <div className="mt-3 rounded-2xl border border-green-200 bg-green-50 p-3 text-sm">
             <p className="font-medium">Copie agora. Ela não aparece de novo.</p>
             <p className="mt-1 break-all font-mono text-xs">{nova}</p>
-            <button onClick={() => navigator.clipboard.writeText(nova)} className="mt-2 underline">
+            <button onClick={() => navigator.clipboard.writeText(nova)} className="botao mt-2">
               Copiar
             </button>
           </div>
         )}
-        {erro && <p className="mt-2 text-sm text-red-700">{erro}</p>}
+        {erro && <p role="alert" className="mt-2 text-sm text-red-700">{erro}</p>}
         {chaves.length > 0 && (
-          <ul className="mt-4 divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white text-sm">
+          <ul className="cartao-lista mt-4 divide-y divide-stone-200 text-sm">
             {chaves.map((c) => (
-              <li key={c.id} className="flex items-center gap-4 px-4 py-2">
+              <li key={c.id} className="flex flex-wrap items-center gap-x-4 px-4 py-2">
                 <code className="flex-1">lr_{c.prefixo}…</code>
                 <span className="text-xs text-stone-500">criada {data(c.criado_em)} · último uso {data(c.ultimo_uso_em)}</span>
-                <button onClick={() => revogar(c.id)} className="text-xs text-red-700 underline">
+                <button onClick={() => revogar(c.id)} className="alvo-link px-1 text-xs text-red-700 underline">
                   Revogar
                 </button>
               </li>
@@ -87,7 +87,7 @@ export function Api() {
           {exemplos(window.location.origin).map(([titulo, cmd]) => (
             <div key={titulo}>
               <p className="text-sm">{titulo}</p>
-              <pre className="mt-1 overflow-x-auto rounded-md border border-borda bg-[#16181b] p-3 text-xs text-[#f4f5f6]">{cmd}</pre>
+              <pre className="mt-1 overflow-x-auto rounded-2xl border border-borda bg-[#16181b] p-3 text-xs text-[#f4f5f6]">{cmd}</pre>
             </div>
           ))}
         </div>

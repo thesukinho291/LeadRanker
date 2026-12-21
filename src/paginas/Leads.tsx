@@ -1,12 +1,12 @@
 // Tela Leads: tudo o que já foi buscado, da maior nota para a menor. Os filtros viram a query do GET /api/leads.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { ListaLeads } from '../componentes/ListaLeads'
+import { MesaLeads } from '../componentes/MesaLeads'
+import { Vidro } from '../componentes/Vidro'
 import { api, ErroApi } from '../lib/api'
 import { NOME_CLASSIFICACAO, NOME_ETAPA, type Lead } from '../lib/leads'
 
 const POR_PAGINA = 50
-const filtro = 'rounded-md border border-stone-300 bg-white px-2 py-1.5 text-sm'
 
 export function Leads() {
   const [classificacao, setClassificacao] = useState('')
@@ -14,6 +14,7 @@ export function Leads() {
   const [notaMin, setNotaMin] = useState('')
   const [pagina, setPagina] = useState(1)
   const [dados, setDados] = useState<{ leads: Lead[]; total: number } | null>(null)
+  const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState('')
 
   useEffect(() => {
@@ -23,16 +24,19 @@ export function Leads() {
     if (etapa) q.set('etapa', etapa)
     if (notaMin) q.set('nota_min', notaMin)
     setErro('')
+    setCarregando(true)
     api<{ leads: Lead[]; total: number }>('GET', `/leads?${q}`)
       .then((r) => vivo && setDados(r))
       .catch((e: Error) => vivo && setErro(e.message))
+      .finally(() => vivo && setCarregando(false))
     return () => {
       vivo = false
     }
   }, [classificacao, etapa, notaMin, pagina])
 
-  function mudar(set: (v: string) => void) {
+  function mudar(set: (v: string) => void, confirmar: () => boolean) {
     return (e: { target: { value: string } }) => {
+      if (!confirmar()) return
       set(e.target.value)
       setPagina(1)
     }
@@ -44,7 +48,7 @@ export function Leads() {
 
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set())
   const [enviando, setEnviando] = useState(false)
-  const [resultado, setResultado] = useState('')
+  const [resultado, setResultado] = useState<{ texto: string; erro?: boolean } | null>(null)
 
   function marcar(id: string) {
     setSelecionados((s) => {
@@ -56,22 +60,23 @@ export function Leads() {
   }
 
   async function enviar(forcar = false) {
+    if (enviando || selecionados.size === 0 || selecionados.size > 10) return
     setEnviando(true)
-    setResultado('')
+    setResultado(null)
     type Resposta = { criados: Array<{ status: string }>; ignorados: Array<{ motivo: string }> }
     try {
       const r = await api<Resposta>('POST', '/leads/enviar', { lead_ids: [...selecionados], forcar })
       const ok = r.criados.filter((c) => c.status === 'enviado').length
       const comErro = r.criados.length - ok
       const ja = r.ignorados.filter((i) => i.motivo === 'ja_enviado').length
-      setResultado(
-        [ok && `${ok} entregue(s)`, comErro && `${comErro} com erro (veja em Integração)`, ja && `${ja} já tinha(m) sido enviado(s)`]
+      setResultado({ erro: comErro > 0, texto:
+        ([ok && `${ok} entregue(s)`, comErro && `${comErro} com erro (veja em Integração)`, ja && `${ja} já tinha(m) sido enviado(s)`]
           .filter(Boolean)
-          .join(', ') + '.',
-      )
+          .join(', ') || 'Envio concluído') + '.',
+      })
       setSelecionados(new Set())
     } catch (e) {
-      setResultado(e instanceof ErroApi && e.codigo === 'ja_enviado' ? 'Esses leads já foram enviados. Use "Enviar de novo" se quiser mandar outra vez.' : (e as Error).message)
+      setResultado({ erro: true, texto: e instanceof ErroApi && e.codigo === 'ja_enviado' ? 'Esses leads já foram enviados. Use "Enviar de novo" se quiser mandar outra vez.' : (e as Error).message })
     } finally {
       setEnviando(false)
     }
@@ -80,80 +85,75 @@ export function Leads() {
   const paginas = dados ? Math.max(1, Math.ceil(dados.total / POR_PAGINA)) : 1
 
   return (
-    <div>
-      <h1 className="text-lg font-semibold">Leads</h1>
+    <MesaLeads leads={dados?.leads ?? []} aoAtualizar={atualizar} selecionados={selecionados}
+      aoMarcar={marcar} marcacaoBloqueada={enviando}
+      cabecalho={() => <>
+        <div className="flex items-baseline gap-3">
+          <h1 className="titulo-tela">Leads</h1>
+          {dados && <span className="text-sm text-stone-600">{dados.total === 1 ? '1 lead' : `${dados.total} leads`}</span>}
+        </div>
 
-      <div className="mt-4 flex flex-wrap gap-2">
-        <select value={classificacao} onChange={mudar(setClassificacao)} className={filtro} aria-label="Classificação">
-          <option value="">Todas as notas</option>
-          {Object.entries(NOME_CLASSIFICACAO).map(([v, n]) => (
-            <option key={v} value={v}>
-              {n}
-            </option>
-          ))}
-        </select>
-        <select value={etapa} onChange={mudar(setEtapa)} className={filtro} aria-label="Etapa">
-          <option value="">Todas as etapas</option>
-          {Object.entries(NOME_ETAPA).map(([v, n]) => (
-            <option key={v} value={v}>
-              {n}
-            </option>
-          ))}
-        </select>
-        <select value={notaMin} onChange={mudar(setNotaMin)} className={filtro} aria-label="Nota mínima">
-          <option value="">Qualquer nota</option>
-          <option value="70">70 ou mais</option>
-          <option value="50">50 ou mais</option>
-          <option value="30">30 ou mais</option>
-        </select>
-      </div>
 
-      {erro && <p className="mt-4 text-sm text-red-700">{erro}</p>}
-      {dados && dados.total === 0 && (
-        <p className="mt-6 text-sm text-stone-600">
-          Nenhum lead por aqui.{' '}
-          <Link to="/buscar" className="underline">
-            Fazer uma busca
-          </Link>
-        </p>
-      )}
-      {dados && dados.total > 0 && (
-        <div className="mt-4 space-y-3">
-          <div className="flex flex-wrap items-center gap-3 text-sm">
-            <span className="text-stone-600">{dados.total === 1 ? '1 lead' : `${dados.total} leads`}</span>
-            {selecionados.size > 0 && (
-              <>
-                <button
-                  onClick={() => enviar()}
-                  disabled={enviando || selecionados.size > 10}
-                  className="rounded-md bg-stone-900 px-3 py-1.5 text-white hover:bg-stone-700 disabled:opacity-50"
-                >
-                  {enviando ? 'Enviando…' : `Enviar ${selecionados.size} para o CRM`}
-                </button>
-                <button onClick={() => enviar(true)} disabled={enviando || selecionados.size > 10} className="underline disabled:opacity-50">
-                  Enviar de novo
-                </button>
-                {selecionados.size > 10 && <span className="text-red-700">No máximo 10 por vez.</span>}
-              </>
-            )}
-            {resultado && <span className="text-stone-700">{resultado}</span>}
+        <div className="my-3 min-h-5 text-sm">
+          {carregando && <p role="status" className="text-stone-600">Carregando leads…</p>}
+          {erro && <p role="alert" className="text-red-700">{erro}</p>}
+        </div>
+      </>}
+      barra={(confirmar) => <>
+        <Vidro className="barra-lista">
+          <div className="grid grid-cols-3 gap-1">
+            <select value={classificacao} onChange={mudar(setClassificacao, confirmar)} className="filtro-vidro" aria-label="Classificação">
+              <option value="">Todas as notas</option>
+              {Object.entries(NOME_CLASSIFICACAO).map(([v, n]) => (
+                <option key={v} value={v}>
+                  {n}
+                </option>
+              ))}
+            </select>
+            <select value={etapa} onChange={mudar(setEtapa, confirmar)} className="filtro-vidro" aria-label="Etapa">
+              <option value="">Todas as etapas</option>
+              {Object.entries(NOME_ETAPA).map(([v, n]) => (
+                <option key={v} value={v}>
+                  {n}
+                </option>
+              ))}
+            </select>
+            <select value={notaMin} onChange={mudar(setNotaMin, confirmar)} className="filtro-vidro" aria-label="Nota mínima">
+              <option value="">Qualquer nota</option>
+              <option value="70">70 ou mais</option>
+              <option value="50">50 ou mais</option>
+              <option value="30">30 ou mais</option>
+            </select>
           </div>
-          <ListaLeads leads={dados.leads} aoAtualizar={atualizar} selecionados={selecionados} aoMarcar={marcar} />
-          {paginas > 1 && (
-            <div className="flex items-center gap-3 text-sm">
-              <button disabled={pagina === 1} onClick={() => setPagina(pagina - 1)} className="underline disabled:opacity-40">
+        {selecionados.size > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 p-1">
+            <button onClick={() => enviar()} disabled={enviando || selecionados.size > 10} className="botao-principal">
+              {enviando ? 'Enviando…' : `Enviar ${selecionados.size} ao CRM`}
+            </button>
+            <button onClick={() => enviar(true)} disabled={enviando || selecionados.size > 10} className="botao">Enviar de novo</button>
+            <button onClick={() => setSelecionados(new Set())} disabled={enviando} className="botao">Limpar</button>
+            {selecionados.size > 10 && <p role="alert" className="text-sm text-red-700">No máximo 10 por vez.</p>}
+          </div>
+        )}
+        </Vidro>
+        {resultado && <p role={resultado.erro ? 'alert' : 'status'} className={resultado.erro ? 'py-2 text-sm text-red-700' : 'py-2 text-sm text-green-800'}>{resultado.texto}</p>}
+        {dados?.total === 0 && <p className="text-sm text-stone-600">
+          Nenhum lead por aqui. <Link to="/buscar" className="alvo-link underline">Fazer uma busca</Link>
+        </p>}
+      </>}
+      rodape={(confirmar) => paginas > 1 && (
+            <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+              <button disabled={pagina === 1} onClick={() => confirmar() && setPagina(pagina - 1)} className="botao">
                 Anterior
               </button>
               <span className="text-stone-500">
                 Página {pagina} de {paginas}
               </span>
-              <button disabled={pagina >= paginas} onClick={() => setPagina(pagina + 1)} className="underline disabled:opacity-40">
+              <button disabled={pagina >= paginas} onClick={() => confirmar() && setPagina(pagina + 1)} className="botao">
                 Próxima
               </button>
             </div>
           )}
-        </div>
-      )}
-    </div>
+    />
   )
 }

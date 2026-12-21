@@ -46,6 +46,10 @@ export interface Lead {
   confianca: Partial<Record<Contato, Confianca | null>>
 }
 
+export function escolherLead<T extends Pick<Lead, 'id'>>(leads: readonly T[], id: string | null, computador: boolean): T | undefined {
+  return leads.find((lead) => lead.id === id) ?? (computador ? leads[0] : undefined)
+}
+
 export const CAMPOS_EDICAO = ['nome', 'telefone', 'whatsapp', 'site', 'instagram', 'endereco', 'mensagem'] as const
 type CampoEdicao = typeof CAMPOS_EDICAO[number]
 export type DadosEdicao = Record<CampoEdicao, string>

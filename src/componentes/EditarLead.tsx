@@ -1,14 +1,15 @@
-import { useId, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useId, useState, type ChangeEvent, type FormEvent, type RefObject } from 'react'
 import { api, ErroApi } from '../lib/api'
 import { CAMPOS_EDICAO, camposMudados, NOMES_CONTATO, type DadosEdicao, type Lead } from '../lib/leads'
 
 const NOMES_CAMPOS = { ...NOMES_CONTATO, nome: 'Nome', mensagem: 'Mensagem' }
-const CLASSE_CAMPO = 'w-full min-w-0 rounded-md border border-stone-300 bg-white px-2 py-1.5'
+const CLASSE_CAMPO = 'campo w-full min-w-0'
 
-export function EditarLead({ lead, aoAtualizar, aoFechar }: {
+export function EditarLead({ lead, aoAtualizar, aoFechar, alterado }: {
   lead: Lead
   aoAtualizar: (lead: Lead) => void
   aoFechar: () => void
+  alterado: RefObject<boolean>
 }) {
   const id = useId()
   const [leadOriginal] = useState(lead)
@@ -58,7 +59,9 @@ export function EditarLead({ lead, aoAtualizar, aoFechar }: {
             disabled: salvando,
             onChange: (evento: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
               const valor = evento.target.value
-              setDados((atuais) => ({ ...atuais, [campo]: valor }))
+              const proximos = { ...dados, [campo]: valor }
+              alterado.current = Object.keys(camposMudados(leadOriginal, proximos)).length > 0
+              setDados(proximos)
             },
             'aria-invalid': erroCampo ? true : undefined,
             'aria-describedby': erroCampo ? `${campoId}-erro` : undefined,
@@ -78,10 +81,10 @@ export function EditarLead({ lead, aoAtualizar, aoFechar }: {
       </div>
       {erro && <p role="alert" className="text-red-700">{erro.message}</p>}
       <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={salvando} className="rounded-md bg-stone-900 px-3 py-1.5 text-white hover:bg-stone-700 disabled:opacity-50">
+        <button type="submit" disabled={salvando} className="botao-principal">
           {salvando ? 'Salvando…' : 'Salvar'}
         </button>
-        <button type="button" disabled={salvando} onClick={aoFechar} className="rounded-md border border-stone-300 bg-white px-3 py-1.5 hover:bg-stone-100 disabled:opacity-50">
+        <button type="button" disabled={salvando} onClick={aoFechar} className="botao">
           Cancelar
         </button>
       </div>

@@ -50,7 +50,7 @@ const FILTROS: Array<[string, string]> = [
 ]
 
 const hora = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
-const botao = 'rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm hover:bg-stone-100 disabled:opacity-50'
+const botao = 'botao'
 
 export function Integracao() {
   const [integ, setInteg] = useState<Integracao | null>(null)
@@ -106,21 +106,21 @@ export function Integracao() {
   }
 
   return (
-    <div className="space-y-8">
-      <section>
-        <h1 className="text-lg font-semibold">Integração</h1>
+    <div className="grid gap-8 lg:grid-cols-2 lg:items-start lg:gap-12">
+      <section className="min-w-0">
+        <h1 className="titulo-tela">Integração</h1>
         <p className="mt-1 text-sm text-stone-600">
           Quando você envia um lead, eu mando um POST com o JSON do lead para a URL abaixo, assinado com o segredo.
         </p>
         {integ && (
-          <div className="mt-4 space-y-4 rounded-lg border border-stone-200 bg-white p-4 text-sm">
+          <div className="cartao mt-4 space-y-4 text-sm">
             <label className="block">
               URL do webhook
               <input
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
                 disabled={integ.travada}
-                className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 font-mono text-xs disabled:bg-stone-100"
+                className="campo mt-1 w-full font-mono text-xs disabled:bg-stone-100"
               />
             </label>
             {integ.travada && <p className="text-xs text-stone-500">Na demonstração o envio vai só para o CRM de teste.</p>}
@@ -142,8 +142,8 @@ export function Integracao() {
 
             <div>
               <p>Segredo (o CRM usa para conferir a assinatura)</p>
-              <p className="mt-1 break-all rounded-md bg-stone-100 px-3 py-2 font-mono text-xs">{mostrar ? integ.segredo : '•'.repeat(32)}</p>
-              <div className="mt-2 flex gap-2">
+              <p className="mt-1 break-all rounded-xl bg-stone-100 px-3 py-2 font-mono text-xs">{mostrar ? integ.segredo : '•'.repeat(32)}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
                 <button className={botao} onClick={() => setMostrar(!mostrar)}>
                   {mostrar ? 'Esconder' : 'Mostrar'}
                 </button>
@@ -155,8 +155,8 @@ export function Integracao() {
                 </button>
               </div>
             </div>
-            {aviso && <p className="text-green-800">{aviso}</p>}
-            {erro && <p className="text-red-700">{erro}</p>}
+            {aviso && <p role="status" className="text-green-800">{aviso}</p>}
+            {erro && <p role="alert" className="text-red-700">{erro}</p>}
             {teste && (
               <div className={`rounded-md p-3 ${teste.status && teste.status < 300 ? 'bg-green-50' : 'bg-red-50'}`}>
                 <p className="font-medium">
@@ -171,7 +171,7 @@ export function Integracao() {
         )}
       </section>
 
-      <section>
+      <section className="min-w-0">
         <div className="flex items-center justify-between">
           <h2 className="font-semibold">Envios</h2>
           <button className={botao} onClick={carregarEnvios}>
@@ -183,7 +183,8 @@ export function Integracao() {
             <button
               key={v}
               onClick={() => setFiltro(v)}
-              className={`rounded-full px-3 py-1 text-xs ${filtro === v ? 'bg-stone-900 text-white' : 'bg-stone-200 text-stone-700'}`}
+              aria-pressed={filtro === v}
+              className="botao"
             >
               {n}
             </button>
@@ -192,10 +193,10 @@ export function Integracao() {
         {envios.length === 0 ? (
           <p className="mt-4 text-sm text-stone-600">Nenhum envio aqui. Os envios saem da tela Leads.</p>
         ) : (
-          <ul className="mt-3 divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white">
+          <ul className="mt-3 cartao-lista divide-y divide-stone-200">
             {envios.map((e) => (
               <li key={e.id}>
-                <button onClick={() => setAberto(aberto === e.id ? null : e.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm hover:bg-stone-50">
+                <button aria-expanded={aberto === e.id} onClick={() => setAberto(aberto === e.id ? null : e.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm hover:bg-stone-50">
                   <span className={`rounded px-2 py-0.5 text-xs font-medium ${COR_STATUS[e.status]}`}>{NOME_STATUS[e.status]}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{e.lead_nome ?? 'Lead apagado'}</span>
@@ -250,11 +251,11 @@ function DetalheEnvio({ id, aoMudar }: { id: string; aoMudar: () => void }) {
         </div>
       )}
       {d.envio.status !== 'enviado' && (
-        <button onClick={reenviar} disabled={reenviando} className="rounded-md bg-stone-900 px-3 py-1.5 text-white hover:bg-stone-700 disabled:opacity-50">
+        <button onClick={reenviar} disabled={reenviando} className="botao-principal">
           {reenviando ? 'Reenviando…' : 'Reenviar'}
         </button>
       )}
-      {erro && <p className="text-red-700">{erro}</p>}
+      {erro && <p role="alert" className="text-red-700">{erro}</p>}
 
       <div>
         <p className="font-medium">Tentativas</p>

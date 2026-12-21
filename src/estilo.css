@@ -47,26 +47,27 @@
   --color-green-800: #8fd6a8;
   --cor-aba: #8fb5f7;
   --cor-enviado: #8fd6a8;
-  --vidro: rgb(26 30 35 / 66%);
-  --vidro-cheio: rgb(26 30 35 / 82%);
+  --vidro: rgb(32 37 43 / 58%);
+  --vidro-cheio: rgb(26 30 35 / 68%);
   --vidro-liso: #1a1e23;
   --vidro-borda: rgb(255 255 255 / 12%);
   --vidro-luz: rgb(255 255 255 / 24%);
-  --vidro-sombra: 0 6px 20px rgb(0 0 0 / 45%), 0 1px 3px rgb(0 0 0 / 35%), inset 0 -1px 0 rgb(255 255 255 / 5%);
+  --vidro-sombra: 0 6px 20px rgb(0 0 0 / 45%), 0 1px 3px rgb(0 0 0 / 35%), inset 1px 1px 0 -0.5px rgb(255 255 255 / 34%), inset -1px -1px 0 -0.5px rgb(255 255 255 / 16%), inset 0 0 14px rgb(255 255 255 / 6%);
 }
 
 :root {
   color-scheme: light;
   --cor-aba: var(--color-placa);
   --cor-enviado: #14532d;
-  --vidro: rgb(255 255 255 / 58%);
-  --vidro-cheio: rgb(255 255 255 / 72%);
+  --vidro: rgb(255 255 255 / 52%);
+  --vidro-cheio: rgb(255 255 255 / 62%);
   --vidro-liso: #fff;
   --vidro-borda: var(--color-borda);
   --vidro-luz: #fff;
-  --vidro-sombra: 0 6px 20px rgb(22 24 27 / 14%), 0 1px 3px rgb(22 24 27 / 10%), inset 0 1px 0 #fff, inset 0 -1px 0 rgb(255 255 255 / 50%);
+  --vidro-sombra: 0 6px 20px rgb(22 24 27 / 14%), 0 1px 3px rgb(22 24 27 / 10%), inset 1.5px 1.5px 1px -1px #fff, inset -1.5px -1.5px 1px -1px rgb(255 255 255 / 80%), inset 0 0 14px rgb(255 255 255 / 45%);
+  --espaco-topo: calc(76px + env(safe-area-inset-top, 0px));
   --espaco-dock: calc(6rem + env(safe-area-inset-bottom, 0px));
-  scroll-padding-bottom: var(--espaco-dock);
+  scroll-padding-block: var(--espaco-topo) var(--espaco-dock);
 }
 
 body {
@@ -91,7 +92,7 @@ body {
 :is(.vidro, .dock) {
   border: 1px solid var(--vidro-borda);
   border-top-color: var(--vidro-luz);
-  border-radius: 22px;
+  border-radius: 26px;
   background: var(--vidro-liso);
   box-shadow: var(--vidro-sombra);
 }
@@ -99,8 +100,8 @@ body {
 @supports (backdrop-filter: blur(20px)) or (-webkit-backdrop-filter: blur(20px)) {
   :is(.vidro, .dock) {
     background: var(--vidro);
-    -webkit-backdrop-filter: blur(20px) saturate(180%);
-    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(14px) saturate(180%);
+    backdrop-filter: blur(14px) saturate(180%);
   }
 }
 
@@ -124,6 +125,60 @@ body {
   height: 22px;
 }
 
+/* Peças que flutuam por cima do conteúdo: é nelas que o vidro aparece. */
+.cabecalho-app {
+  position: sticky;
+  z-index: 15;
+  top: calc(8px + env(safe-area-inset-top, 0px));
+  max-width: 1240px;
+  margin: 8px auto 0;
+  padding-inline: clamp(8px, 2vw, 20px);
+}
+
+.barra-lista {
+  position: sticky;
+  z-index: 10;
+  top: var(--espaco-topo);
+  margin-bottom: 10px;
+  padding: 5px;
+}
+
+.barra-lista :is(.botao, .botao-principal) {
+  padding-inline: 0.8rem;
+  font-size: 0.8125rem;
+}
+
+.filtro-vidro {
+  min-width: 0;
+  min-height: 44px;
+  border-radius: 20px;
+  padding-inline: 10px 4px;
+  text-overflow: ellipsis;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.filtro-vidro:hover {
+  background: rgb(127 127 127 / 14%);
+}
+
+.filtro-vidro option {
+  background: var(--color-white);
+  color: var(--color-asfalto);
+}
+
+.botao-voltar {
+  position: sticky;
+  z-index: 10;
+  top: var(--espaco-topo);
+  min-height: 44px;
+  margin-bottom: 14px;
+  padding-inline: 18px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
 .dock-itens {
   position: relative;
   display: grid;
@@ -135,7 +190,7 @@ body {
   inset: 0 auto 0 0;
   width: 25%;
   border: 2px solid transparent;
-  border-radius: 17px;
+  border-radius: 21px;
   background: var(--color-placa) padding-box;
   pointer-events: none;
   transition: transform 220ms ease;
@@ -223,25 +278,37 @@ body {
 
 .abas-integracao {
   display: flex;
-  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+  gap: 2px;
   margin-bottom: 24px;
-  border-bottom: 1px solid var(--color-borda);
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--color-stone-200);
 }
 
 .abas-integracao a {
   display: grid;
-  min-height: 48px;
+  min-height: 44px;
   align-items: center;
-  padding-inline: 10px;
-  border-bottom: 2px solid transparent;
-  color: var(--color-concreto);
+  padding-inline: 16px;
+  border-radius: 999px;
+  color: var(--color-stone-700);
   font-size: 0.875rem;
   font-weight: 600;
 }
 
 .abas-integracao a[aria-current="page"] {
-  border-bottom-color: currentColor;
-  color: var(--cor-aba);
+  background: var(--color-white);
+  color: var(--color-asfalto);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 14%);
+}
+
+/* Lente (src/lib/lente.ts): pouco borrão, para haver o que entortar na borda. */
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+  [data-lente] {
+    backdrop-filter: blur(3px) var(--lente) saturate(170%);
+  }
 }
 
 @media (forced-colors: active) {
@@ -271,6 +338,223 @@ body {
   }
 
   .abas-integracao a[aria-current="page"] {
-    border-bottom-color: LinkText;
+    outline: 2px solid Highlight;
+  }
+}
+
+@layer components {
+  .titulo-tela {
+    font-variation-settings: "wdth" 88;
+    font-weight: 780;
+    font-size: clamp(1.75rem, 3vw, 2.5rem);
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+  }
+
+  .botao, .botao-principal, .campo {
+    min-height: 44px;
+    border: 1px solid var(--color-stone-300);
+    border-radius: 12px;
+    background: var(--color-white);
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+  }
+
+  .botao, .botao-principal {
+    border-radius: 999px;
+    padding-inline: 1.125rem;
+    transition: transform 160ms ease;
+  }
+
+  :is(.botao, .botao-principal):not(:disabled):active {
+    transform: scale(0.97);
+  }
+
+  .botao, .botao-principal, .alvo-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    font-weight: 600;
+  }
+
+  .botao:not(:disabled):hover {
+    background: var(--color-stone-100);
+  }
+
+  .botao-principal {
+    border-color: var(--color-placa);
+    background: var(--color-placa);
+    color: #fff;
+  }
+
+  .botao-principal:not(:disabled):hover {
+    text-decoration: underline;
+  }
+
+  :is(.botao, .botao-principal):disabled {
+    opacity: 0.55;
+  }
+
+  .campo {
+    max-width: 100%;
+  }
+
+  :is(.conteudo-app, .cabecalho-app) :focus-visible, .campo:focus {
+    outline: 2px solid var(--cor-aba);
+    outline-offset: 2px;
+  }
+
+  .plaquinha {
+    display: inline-grid;
+    flex: none;
+    width: 44px;
+    height: 36px;
+    place-items: center;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: var(--color-fachada);
+    color: #201e17;
+    box-shadow: inset 0 0 0 1px currentColor;
+    background-clip: padding-box;
+    outline: 2px solid transparent;
+    outline-offset: -4px;
+    font-size: 1rem;
+    font-weight: 800;
+    font-variation-settings: "wdth" 88;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .plaquinha[data-classificacao="medio"] {
+    border-color: var(--color-fachada);
+    background: var(--color-white);
+    color: var(--color-asfalto);
+    box-shadow: inset 0 0 0 1px var(--color-stone-300);
+  }
+
+  .plaquinha[data-classificacao="frio"] {
+    background: var(--color-stone-200);
+    color: var(--color-stone-800);
+    box-shadow: inset 0 0 0 1px var(--color-stone-300);
+  }
+
+  .plaquinha-grande {
+    position: relative;
+    width: clamp(4rem, 12vw, 5.75rem);
+    height: 4.5rem;
+    margin-top: 0.75rem;
+    font-size: 2rem;
+  }
+
+  .plaquinha-grande::before, .plaquinha-grande::after {
+    position: absolute;
+    top: -0.875rem;
+    width: 4px;
+    height: 0.875rem;
+    border: 1px solid var(--color-concreto);
+    border-radius: 4px;
+    content: "";
+  }
+
+  .plaquinha-grande::before { left: 24%; }
+  .plaquinha-grande::after { right: 24%; }
+
+  .lista-leads {
+    padding: 6px;
+  }
+
+  .lista-leads, .cartao, .cartao-lista, .mensagem-lead {
+    border-radius: 22px;
+    background: var(--color-white);
+  }
+
+  .cartao { padding: clamp(1rem, 3vw, 1.5rem); }
+  .cartao-lista { overflow: hidden; }
+
+  .linha-lead {
+    display: flex;
+    align-items: center;
+    border-radius: 16px;
+  }
+
+  .linha-lead button { border-radius: 16px; }
+  .linha-lead:hover { background: var(--color-stone-50); }
+  .linha-lead.linha-atual { background: color-mix(in srgb, var(--color-placa) 13%, var(--color-white)); }
+
+  .opcao {
+    cursor: pointer;
+    border: 2px solid transparent;
+    border-radius: 18px;
+    background: var(--color-white);
+    padding: 0.875rem 1rem;
+    font-size: 0.875rem;
+  }
+
+  .opcao-atual { border-color: var(--cor-aba); }
+
+  .marca {
+    font-weight: 780;
+    letter-spacing: -0.03em;
+  }
+
+  .ficha-lead { min-width: 0; }
+
+  .letreiro {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 1rem;
+    border: 1px solid currentColor;
+    border-radius: 12px;
+    padding: clamp(0.875rem, 3vw, 1.75rem);
+    background: #fff0cd;
+    color: #185337;
+    outline: 1px solid currentColor;
+    outline-offset: -5px;
+  }
+
+  :root[data-tema="escuro"] .letreiro {
+    background: #2b2616;
+    color: #f0dca8;
+  }
+
+  .mensagem-lead {
+    padding: clamp(1rem, 3vw, 1.5rem);
+  }
+
+  .botao[aria-pressed="true"] {
+    border-color: var(--cor-aba);
+    background: var(--color-stone-100);
+    color: var(--cor-aba);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .botao, .botao-principal { transition: none; }
+  }
+
+  @media (pointer: fine) {
+    .botao, .botao-principal, .campo { min-height: 40px; }
+    .alvo-link { min-height: 24px; }
+  }
+
+  @media (min-width: 1024px) {
+    .mesa-leads {
+      display: grid;
+      grid-template-columns: minmax(0, 25rem) minmax(0, 1fr);
+      align-items: start;
+      gap: clamp(1.5rem, 4vw, 3rem);
+    }
+
+    .ficha-lead {
+      position: sticky;
+      top: var(--espaco-topo);
+      /* Vai até o fim da janela: o conteúdo passa por baixo do vidro da dock. */
+      max-height: calc(100dvh - var(--espaco-topo));
+      overflow: auto;
+      padding: 4px 10px var(--espaco-dock) 4px;
+      scroll-padding-block: 8px var(--espaco-dock);
+      scrollbar-width: thin;
+      scrollbar-color: var(--color-stone-300) transparent;
+    }
   }
 }

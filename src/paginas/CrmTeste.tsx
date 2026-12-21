@@ -50,7 +50,7 @@ export function CrmTeste() {
   return (
     <div className="space-y-8">
       <section>
-        <h1 className="text-lg font-semibold">CRM de teste</h1>
+        <h1 className="titulo-tela">CRM de teste</h1>
         <p className="mt-1 text-sm text-stone-600">
           Um CRM de mentira, só para ver o webhook chegando. Escolha como ele responde e mande leads pela tela Leads.
         </p>
@@ -58,28 +58,29 @@ export function CrmTeste() {
           {MODOS.map(([valor, nome, explica]) => (
             <label
               key={valor}
-              className={`cursor-pointer rounded-lg border p-3 text-sm ${modo === valor ? 'border-stone-900 bg-white' : 'border-stone-200 bg-white hover:border-stone-400'}`}
+              className={`opcao ${modo === valor ? 'opcao-atual' : ''}`}
             >
-              <input type="radio" name="modo" checked={modo === valor} onChange={() => trocar(valor)} className="mr-2" />
+              <input type="radio" name="modo" checked={modo === valor} onChange={() => trocar(valor)} className="mr-2 accent-placa" />
               <span className="font-medium">{nome}</span>
               <span className="mt-1 block text-stone-600">{explica}</span>
             </label>
           ))}
         </div>
-        {erro && <p className="mt-2 text-sm text-red-700">{erro}</p>}
+        {erro && <p role="alert" className="mt-2 text-sm text-red-700">{erro}</p>}
       </section>
 
       <section>
         <div className="flex items-center justify-between">
           <h2 className="font-semibold">O que chegou</h2>
-          <button onClick={carregar} className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm hover:bg-stone-100">
+          <button onClick={carregar} className="botao">
             Atualizar
           </button>
         </div>
         {recebidos.length === 0 ? (
           <p className="mt-3 text-sm text-stone-600">Nada ainda.</p>
         ) : (
-          <table className="mt-3 w-full overflow-hidden rounded-lg border border-stone-200 bg-white text-left text-sm">
+          <div className="cartao-lista mt-3 overflow-x-auto">
+          <table className="w-full text-left text-sm">
             <thead className="bg-stone-100 text-xs text-stone-600">
               <tr>
                 <th className="px-3 py-2">Hora</th>
@@ -104,6 +105,7 @@ export function CrmTeste() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
         <p className="mt-2 text-xs text-stone-500">
           "Repetido, ignorado": chegou de novo com a mesma Idempotency-Key de um que já tinha sido aceito, então não virou lead duplicado.

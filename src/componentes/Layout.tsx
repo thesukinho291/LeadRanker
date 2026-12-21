@@ -3,6 +3,7 @@ import { matchPath, NavLink, useLocation } from 'react-router'
 import { supabase } from '../lib/supabase'
 import { BotaoTema } from './BotaoTema'
 import { Dock } from './Dock'
+import { Vidro } from './Vidro'
 
 const abas = [
   { para: '/integracao', nome: 'Conexão' },
@@ -21,21 +22,21 @@ export function Layout({ anonimo, email, children }: { anonimo: boolean; email: 
           Você está na demonstração. Os dados são de exemplo e somem em 24 h.
         </div>
       )}
-      <header className="border-b border-borda">
-        <div className="mx-auto flex max-w-[1120px] items-center justify-between gap-4 px-4 py-2 sm:px-8">
-          <span className="font-semibold">LeadRanker</span>
+      <header className="cabecalho-app">
+        <Vidro className="flex items-center justify-between gap-4 py-1 pr-3 pl-5">
+          <span className="marca">LeadRanker</span>
           <div className="flex min-w-0 items-center gap-3 text-sm text-concreto">
             <BotaoTema />
             <span className="truncate">{anonimo || !email ? 'Visitante' : email}</span>
-            <button onClick={() => supabase.auth.signOut()} className="shrink-0 py-1 underline hover:text-asfalto">
+            <button onClick={() => supabase.auth.signOut()} className="alvo-link shrink-0 px-1 underline hover:text-asfalto">
               Sair
             </button>
           </div>
-        </div>
+        </Vidro>
       </header>
       <Dock pathname={pathname} naIntegracao={naIntegracao} />
       <main
-        className="conteudo-app mx-auto max-w-[1120px] px-4 pt-4 sm:px-8 sm:pt-8"
+        className="conteudo-app mx-auto max-w-[1240px] px-4 pt-4 sm:px-8 sm:pt-8"
         onFocus={({ target }) => {
           // Só para quem anda pelo teclado: num clique de mouse, rolar faria perder o clique.
           if (!target.matches(':focus-visible')) return

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { BotaoTema } from '../componentes/BotaoTema'
 import { CenaEsquina, ImagemEsquina } from '../componentes/CenaEsquina'
 import { useEntrar } from '../lib/entrar'
+import { useLente } from '../lib/lente'
 import '../apresentacao.css'
 
 const blocos = [
@@ -30,6 +31,7 @@ const blocos = [
 function Painel({ children }: { children: ReactNode }) {
   const painel = useRef<HTMLDivElement>(null)
   const [visivel, setVisivel] = useState(false)
+  const lente = useLente()
 
   useEffect(() => {
     const elemento = painel.current
@@ -46,7 +48,7 @@ function Painel({ children }: { children: ReactNode }) {
     return () => observador.disconnect()
   }, [])
 
-  return <div className="vidro apresentacao-painel" data-visivel={visivel} ref={painel}>{children}</div>
+  return <div className="apresentacao-painel" data-visivel={visivel} ref={painel}><div ref={lente} className="vidro apresentacao-cartao">{children}</div></div>
 }
 
 export default function Apresentacao() {
@@ -66,7 +68,7 @@ export default function Apresentacao() {
   return (
     <div className="apresentacao" id="inicio">
       <header className="apresentacao-topo">
-        <nav className="vidro apresentacao-menu" aria-label="Navegação principal">
+        <nav ref={useLente()} className="vidro apresentacao-menu" aria-label="Navegação principal">
           <a className="apresentacao-marca" href="#inicio">LeadRanker</a>
           <div className="apresentacao-acoes">
             <BotaoTema />
