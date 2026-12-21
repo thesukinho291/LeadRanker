@@ -31,6 +31,7 @@ export function MesaLeads({ leads, aoAtualizar, cabecalho, barra, rodape, seleci
   const retorno = useRef<{ id: string; y: number } | null>(null)
   const lista = useRef<HTMLDivElement>(null)
   const ficha = useRef<HTMLElement>(null)
+  const focarFicha = useRef(false)
 
   function confirmar() {
     return !alterado.current || window.confirm('Descartar as alterações ainda não salvas?')
@@ -57,10 +58,20 @@ export function MesaLeads({ leads, aoAtualizar, cabecalho, barra, rodape, seleci
       evento.preventDefault()
       evento.returnValue = ''
     }
+    // Menu, links e Sair trocam de tela sem avisar o navegador: a pergunta tem de vir antes do clique.
+    function aoClicar(evento: MouseEvent) {
+      const alvo = evento.target instanceof Element && evento.target.closest('a[href]:not([target]), [data-sair]')
+      if (!alvo || evento.ctrlKey || evento.metaKey || evento.shiftKey) return
+      if (/^(tel|mailto):/.test(alvo.getAttribute('href') ?? '') || confirmar()) return
+      evento.preventDefault()
+      evento.stopPropagation()
+    }
     window.addEventListener('popstate', aoVoltar, true)
+    document.addEventListener('click', aoClicar, true)
     window.addEventListener('beforeunload', aoSair)
     return () => {
       window.removeEventListener('popstate', aoVoltar, true)
+      document.removeEventListener('click', aoClicar, true)
       window.removeEventListener('beforeunload', aoSair)
     }
   }, [local.key])
@@ -75,11 +86,21 @@ export function MesaLeads({ leads, aoAtualizar, cabecalho, barra, rodape, seleci
       window.scrollTo(0, y)
       retorno.current = null
     }
-    if (computador && ficha.current) ficha.current.scrollTop = 0
+    if (computador && ficha.current) {
+      ficha.current.scrollTop = 0
+      if (focarFicha.current) ficha.current.focus({ preventScroll: true })
+    }
+    focarFicha.current = false
   }, [computador, fichaMovel, lead?.id])
 
-  function abrir(id: string) {
-    if (id === lead?.id || !confirmar()) return
+  // Pelo teclado, abrir leva o foco para a ficha: senão seria preciso passar pela lista inteira.
+  function abrir(id: string, teclado: boolean) {
+    if (id === lead?.id) {
+      if (teclado) ficha.current?.focus({ preventScroll: true })
+      return
+    }
+    if (!confirmar()) return
+    focarFicha.current = teclado
     if (!computador) retorno.current = { id, y: window.scrollY }
     const novos = new URLSearchParams(params)
     novos.set('lead', id)
@@ -96,6 +117,10 @@ export function MesaLeads({ leads, aoAtualizar, cabecalho, barra, rodape, seleci
     }
   }
 
+  function focarLista() {
+    lista.current?.querySelector<HTMLElement>('.linha-atual [data-lead]')?.focus()
+  }
+
   return (
     <>
       <div hidden={fichaMovel}>{cabecalho(confirmar)}</div>
@@ -109,6 +134,7 @@ export function MesaLeads({ leads, aoAtualizar, cabecalho, barra, rodape, seleci
         {lead && (
           <section ref={ficha} tabIndex={-1} aria-label={lead.nome} className="ficha-lead">
             {fichaMovel && <button type="button" className="vidro botao-voltar" onClick={voltar}>Voltar para a lista</button>}
+            {!fichaMovel && <button type="button" className="botao sr-only focus:not-sr-only focus:mb-3" onClick={focarLista}>Voltar para a lista</button>}
             <FichaLead key={lead.id} lead={lead} aoAtualizar={aoAtualizar} tituloPrincipal={fichaMovel} alterado={alterado} />
           </section>
         )}

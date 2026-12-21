@@ -3,7 +3,7 @@ import { NOME_CLASSIFICACAO, NOME_ETAPA, type Lead } from '../lib/leads'
 export function ListaLeads({ leads, atual, aoAbrir, selecionados, aoMarcar, marcacaoBloqueada }: {
   leads: Lead[]
   atual?: string
-  aoAbrir: (id: string) => void
+  aoAbrir: (id: string, teclado: boolean) => void
   selecionados?: Set<string>
   aoMarcar?: (id: string) => void
   marcacaoBloqueada?: boolean
@@ -18,10 +18,10 @@ export function ListaLeads({ leads, atual, aoAbrir, selecionados, aoMarcar, marc
                 onChange={() => aoMarcar(lead.id)} disabled={marcacaoBloqueada} className="size-4 accent-placa" />
             </label>
           )}
-          <button type="button" data-lead={lead.id} onClick={() => aoAbrir(lead.id)}
+          <button type="button" data-lead={lead.id} onClick={(e) => aoAbrir(lead.id, e.detail === 0)}
             aria-current={lead.id === atual ? 'true' : undefined}
             className="flex min-h-14 min-w-0 flex-1 items-center gap-3 px-2 py-2 text-left">
-            <span className="plaquinha" data-classificacao={lead.classificacao} aria-label={`Nota ${lead.nota}`}>{lead.nota}</span>
+            <span className="plaquinha" data-classificacao={lead.classificacao}><span className="sr-only">Nota </span>{lead.nota}</span>
             <span className="min-w-0 flex-1">
               <span className="block break-words text-sm font-semibold">{lead.nome}</span>
               <span className="block break-words text-xs text-stone-600">

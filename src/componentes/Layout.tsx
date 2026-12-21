@@ -25,10 +25,10 @@ export function Layout({ anonimo, email, children }: { anonimo: boolean; email: 
       <header className="cabecalho-app">
         <Vidro className="flex items-center justify-between gap-4 py-1 pr-3 pl-5">
           <span className="marca">LeadRanker</span>
-          <div className="flex min-w-0 items-center gap-3 text-sm text-concreto">
+          <div className="flex min-w-0 items-center gap-3 text-sm">
             <BotaoTema />
             <span className="truncate">{anonimo || !email ? 'Visitante' : email}</span>
-            <button onClick={() => supabase.auth.signOut()} className="alvo-link shrink-0 px-1 underline hover:text-asfalto">
+            <button data-sair onClick={() => supabase.auth.signOut()} className="alvo-link shrink-0 px-1 underline">
               Sair
             </button>
           </div>
@@ -40,12 +40,13 @@ export function Layout({ anonimo, email, children }: { anonimo: boolean; email: 
         onFocus={({ target }) => {
           // Só para quem anda pelo teclado: num clique de mouse, rolar faria perder o clique.
           if (!target.matches(':focus-visible')) return
-          const dock = document.getElementById('dock-app')?.getBoundingClientRect()
-          if (!dock?.height) return
           const campo = target.getBoundingClientRect()
-          if (campo.bottom > dock.top && campo.top < dock.bottom && campo.right > dock.left && campo.left < dock.right) {
-            target.scrollIntoView({ block: 'center', inline: 'nearest' })
-          }
+          const tampado = [...document.querySelectorAll('.dock, .cabecalho-app, .barra-lista, .botao-voltar')].some((peca) => {
+            if (peca.contains(target)) return false
+            const p = peca.getBoundingClientRect()
+            return campo.bottom > p.top && campo.top < p.bottom && campo.right > p.left && campo.left < p.right
+          })
+          if (tampado) target.scrollIntoView({ block: 'center', inline: 'nearest' })
         }}
       >
         {naIntegracao && (

@@ -1,4 +1,4 @@
-import { useId, useState, type ChangeEvent, type FormEvent, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type RefObject } from 'react'
 import { api, ErroApi } from '../lib/api'
 import { CAMPOS_EDICAO, camposMudados, NOMES_CONTATO, type DadosEdicao, type Lead } from '../lib/leads'
 
@@ -25,6 +25,15 @@ export function EditarLead({ lead, aoAtualizar, aoFechar, alterado }: {
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState<ErroApi | null>(null)
 
+  // Se a resposta chegar depois de trocar de lead, não pode mexer na edição do outro.
+  const vivo = useRef(true)
+  useEffect(() => {
+    vivo.current = true
+    return () => {
+      vivo.current = false
+    }
+  }, [])
+
   async function salvar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()
     if (salvando) return
@@ -39,7 +48,7 @@ export function EditarLead({ lead, aoAtualizar, aoFechar, alterado }: {
     try {
       const resposta = await api<{ lead: Lead }>('PATCH', `/leads/${lead.id}`, mudancas)
       aoAtualizar(resposta.lead)
-      aoFechar()
+      if (vivo.current) aoFechar()
     } catch (e) {
       setErro(e instanceof ErroApi ? e : new ErroApi(0, 'rede', 'Não consegui falar com a API.'))
     } finally {
@@ -48,7 +57,7 @@ export function EditarLead({ lead, aoAtualizar, aoFechar, alterado }: {
   }
 
   return (
-    <form onSubmit={salvar} className="space-y-3 rounded-md border border-stone-200 bg-stone-50 p-3 text-sm">
+    <form onSubmit={salvar} className="space-y-3 cartao text-sm">
       <div className="grid gap-3 sm:grid-cols-2">
         {CAMPOS_EDICAO.map((campo) => {
           const campoId = `${id}-${campo}`
@@ -72,7 +81,7 @@ export function EditarLead({ lead, aoAtualizar, aoFechar, alterado }: {
               {campo === 'mensagem' ? (
                 <textarea {...props} rows={4} maxLength={2000} className={`${CLASSE_CAMPO} resize-y`} />
               ) : (
-                <input {...props} type="text" className={CLASSE_CAMPO} />
+                <input {...props} type="text" autoFocus={campo === CAMPOS_EDICAO[0]} className={CLASSE_CAMPO} />
               )}
               {erroCampo && <p id={`${campoId}-erro`} className="mt-1 text-xs text-red-700">{erroCampo}</p>}
             </div>

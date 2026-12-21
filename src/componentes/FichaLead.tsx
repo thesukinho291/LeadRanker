@@ -1,4 +1,5 @@
-import { useLayoutEffect, useState, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
 import { Link } from 'react-router'
 import { api, ErroApi } from '../lib/api'
 import { linkInstagram, linkSite, linkTelefone, NOMES_CONTATO, NOME_CLASSIFICACAO, NOME_ETAPA, type Confianca, type Lead } from '../lib/leads'
@@ -53,6 +54,8 @@ export function FichaLead({ lead, aoAtualizar, tituloPrincipal, alterado }: {
   const [copiada, setCopiada] = useState(false)
   const [erroCopia, setErroCopia] = useState(false)
   const [editando, setEditando] = useState(false)
+  const [mudandoEtapa, setMudandoEtapa] = useState(false)
+  const corrigir = useRef<HTMLButtonElement>(null)
 
   useLayoutEffect(() => () => { alterado.current = false }, [alterado])
 
@@ -87,10 +90,13 @@ export function FichaLead({ lead, aoAtualizar, tituloPrincipal, alterado }: {
 
   async function mudarEtapa(etapa: string) {
     setErro(null)
+    setMudandoEtapa(true)
     try {
       aoAtualizar((await api<{ lead: Lead }>('PATCH', `/leads/${lead.id}`, { etapa })).lead)
     } catch (e) {
       setErro(e instanceof ErroApi ? e : new ErroApi(0, 'rede', 'Não consegui falar com a API.'))
+    } finally {
+      setMudandoEtapa(false)
     }
   }
 
@@ -99,6 +105,7 @@ export function FichaLead({ lead, aoAtualizar, tituloPrincipal, alterado }: {
   const ia = lead.ia
 
   const Titulo = tituloPrincipal ? 'h1' : 'h2'
+  const Parte = tituloPrincipal ? 'h2' : 'h3'
 
   return (
     <div className="space-y-5 text-sm [overflow-wrap:anywhere]">
@@ -110,7 +117,7 @@ export function FichaLead({ lead, aoAtualizar, tituloPrincipal, alterado }: {
           </p>
         </div>
         <div className="grid justify-items-center gap-1 font-semibold">
-          <span className="plaquinha plaquinha-grande" data-classificacao={lead.classificacao} aria-label={`Nota ${lead.nota}`}>{lead.nota}</span>
+          <span className="plaquinha plaquinha-grande" data-classificacao={lead.classificacao}><span className="sr-only">Nota </span>{lead.nota}</span>
           <span>{NOME_CLASSIFICACAO[lead.classificacao]}</span>
         </div>
       </header>
@@ -118,7 +125,7 @@ export function FichaLead({ lead, aoAtualizar, tituloPrincipal, alterado }: {
       {lead.duplicado_de && <p className="text-amber-800">Pode ser repetido: outro lead tem o mesmo telefone.</p>}
 
       <section className="mensagem-lead">
-        <p className="font-semibold">Mensagem pronta</p>
+        <Parte className="font-semibold">Mensagem pronta</Parte>
         <p className="mt-2 whitespace-pre-line leading-relaxed">{lead.mensagem || 'Sem mensagem ainda.'}</p>
         {!ia && <p className="mt-2 text-stone-600">A IA avalia o negócio e prepara uma mensagem para o primeiro contato.</p>}
         <div className="mt-3 flex flex-wrap gap-2">
@@ -154,7 +161,7 @@ export function FichaLead({ lead, aoAtualizar, tituloPrincipal, alterado }: {
       <div className="flex flex-wrap items-center gap-3">
       <label className="flex flex-wrap items-center gap-2">
         Etapa
-        <select value={lead.etapa} onChange={(e) => mudarEtapa(e.target.value)} className="campo">
+        <select value={lead.etapa} disabled={mudandoEtapa} onChange={(e) => mudarEtapa(e.target.value)} className="campo">
           {Object.entries(NOME_ETAPA).map(([v, n]) => (
             <option key={v} value={v}>
               {n}
@@ -165,11 +172,10 @@ export function FichaLead({ lead, aoAtualizar, tituloPrincipal, alterado }: {
         {lead.ultimo_contato_em && (
           <span className="text-xs text-stone-500">último contato {new Date(lead.ultimo_contato_em).toLocaleDateString('pt-BR')}</span>
         )}
-
       </div>
       {(lead.motivos.length > 0 || ia?.explicacao_nota) && (
         <div>
-          <h3 className="font-semibold">Por que essa nota</h3>
+          <Parte className="font-semibold">Por que essa nota</Parte>
           {ia?.explicacao_nota && <p className="mt-1 whitespace-pre-line text-stone-700">{ia.explicacao_nota}</p>}
           {lead.motivos.length > 0 && (
             <ul className="mt-1 list-disc pl-5 text-stone-700">
@@ -180,20 +186,19 @@ export function FichaLead({ lead, aoAtualizar, tituloPrincipal, alterado }: {
       )}
 
       <section>
-        <h3 className="mb-2 font-semibold">Contatos</h3>
+        <Parte className="mb-2 font-semibold">Contatos</Parte>
         <dl>
         <Campo nome={NOMES_CONTATO.telefone} valor={lead.telefone} href={linkTelefone(lead.telefone)} confianca={lead.confianca?.telefone} />
         <Campo nome={NOMES_CONTATO.whatsapp} valor={lead.whatsapp} confianca={lead.confianca?.whatsapp} />
         <Campo nome={NOMES_CONTATO.site} valor={lead.site} href={linkSite(lead.site)} confianca={lead.confianca?.site} />
         <Campo nome={NOMES_CONTATO.instagram} valor={lead.instagram} href={linkInstagram(lead.instagram)} confianca={lead.confianca?.instagram} />
         <Campo nome={NOMES_CONTATO.endereco} valor={lead.endereco} confianca={lead.confianca?.endereco} />
-
         </dl>
         {!lead.telefone && !lead.whatsapp && !lead.site && !lead.instagram && !lead.endereco &&
           <p className="text-stone-600">Sem contatos disponíveis.</p>}
       </section>
       <div>
-        <h3 className="font-semibold">Análise da IA</h3>
+        <Parte className="font-semibold">Análise da IA</Parte>
         {ia ? (
           <div className="mt-1 space-y-1 text-stone-700">
             {ia.resumo && <p className="whitespace-pre-line">{ia.resumo}</p>}
@@ -205,18 +210,18 @@ export function FichaLead({ lead, aoAtualizar, tituloPrincipal, alterado }: {
         )}
       </div>
 
-
       <div className="flex flex-wrap gap-2 border-t border-borda pt-4">
         {ia && (
           <button onClick={analisar} disabled={analisando || editando} className="botao">
             {analisando ? 'Analisando…' : 'Analisar de novo com IA'}
           </button>
         )}
-        {!editando && <button onClick={() => setEditando(true)} disabled={analisando} className="botao">Corrigir dados</button>}
+        {!editando && <button ref={corrigir} onClick={() => setEditando(true)} disabled={analisando} className="botao">Corrigir dados</button>}
       </div>
       {editando && <EditarLead lead={lead} aoAtualizar={aoAtualizar} aoFechar={() => {
         alterado.current = false
-        setEditando(false)
+        flushSync(() => setEditando(false))
+        corrigir.current?.focus()
       }} alterado={alterado} />}
     </div>
   )

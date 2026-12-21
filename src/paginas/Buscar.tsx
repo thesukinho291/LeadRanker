@@ -17,7 +17,7 @@ export function Buscar() {
 
   async function buscar(e: FormEvent, confirmar: () => boolean) {
     e.preventDefault()
-    if (!confirmar()) return
+    if (buscando || !confirmar()) return
     setBuscando(true)
     setErro(null)
     setResultado(null)

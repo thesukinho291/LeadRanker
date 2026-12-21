@@ -27,7 +27,11 @@ export function Leads() {
     setCarregando(true)
     api<{ leads: Lead[]; total: number }>('GET', `/leads?${q}`)
       .then((r) => vivo && setDados(r))
-      .catch((e: Error) => vivo && setErro(e.message))
+      .catch((e: Error) => {
+        if (!vivo) return
+        setDados(null)
+        setErro(e.message)
+      })
       .finally(() => vivo && setCarregando(false))
     return () => {
       vivo = false
@@ -38,8 +42,14 @@ export function Leads() {
     return (e: { target: { value: string } }) => {
       if (!confirmar()) return
       set(e.target.value)
-      setPagina(1)
+      irPara(1)
     }
+  }
+
+  // Só vai para o CRM o que está à vista: trocar a lista desmarca tudo.
+  function irPara(nova: number) {
+    setPagina(nova)
+    setSelecionados(new Set())
   }
 
   function atualizar(lead: Lead) {
@@ -143,13 +153,13 @@ export function Leads() {
       </>}
       rodape={(confirmar) => paginas > 1 && (
             <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
-              <button disabled={pagina === 1} onClick={() => confirmar() && setPagina(pagina - 1)} className="botao">
+              <button disabled={pagina === 1} onClick={() => confirmar() && irPara(pagina - 1)} className="botao">
                 Anterior
               </button>
               <span className="text-stone-500">
                 Página {pagina} de {paginas}
               </span>
-              <button disabled={pagina >= paginas} onClick={() => confirmar() && setPagina(pagina + 1)} className="botao">
+              <button disabled={pagina >= paginas} onClick={() => confirmar() && irPara(pagina + 1)} className="botao">
                 Próxima
               </button>
             </div>
