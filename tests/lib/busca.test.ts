@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  camposVazios,
   escolherPrimeira,
   guardarUltimaBusca,
   lerUltimaBusca,
@@ -117,5 +118,24 @@ describe('ordenarPorNota e escolherPrimeira', () => {
     const todasContatadas = ordenarPorNota(lista).map((l) => ({ ...l, etapa: 'contatado' as const }))
     expect(escolherPrimeira(todasContatadas)?.id).toBe('quente-contatada')
     expect(escolherPrimeira([])).toBeUndefined()
+  })
+})
+
+describe('camposVazios', () => {
+  it('não reclama quando está tudo preenchido', () => {
+    expect(camposVazios({ oferta: 'sites', nome: 'Ana', nicho: 'padaria', cidade: 'Itu' })).toEqual({})
+  })
+
+  it('avisa cada campo em branco, contando só espaços como vazio', () => {
+    expect(Object.keys(camposVazios({ oferta: ' ', nome: '', nicho: '  ', cidade: '' }))).toEqual([
+      'oferta',
+      'nome',
+      'nicho',
+      'cidade',
+    ])
+  })
+
+  it('só olha os campos que a tela está mostrando', () => {
+    expect(Object.keys(camposVazios({ nicho: 'padaria', cidade: '' }))).toEqual(['cidade'])
   })
 })

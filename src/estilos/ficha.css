@@ -38,39 +38,6 @@
     margin-top: 0.875rem;
   }
 
-  .balao {
-    position: relative;
-    width: 100%;
-    max-width: 65ch;
-    border: 1px solid var(--color-borda);
-    border-radius: 20px 20px 20px 8px;
-    background: var(--color-white);
-    padding: 0.75rem 1rem;
-    transition: border-color 160ms ease;
-  }
-
-  @media (min-width: 640px) {
-    .balao {
-      padding: 0.875rem 1.125rem;
-    }
-  }
-
-  .balao::after {
-    position: absolute;
-    bottom: -7px;
-    left: 22px;
-    width: 12px;
-    height: 12px;
-    border-right: 1px solid var(--color-borda);
-    border-bottom: 1px solid var(--color-borda);
-    border-bottom-right-radius: 3px;
-    background: var(--color-white);
-    transform: rotate(45deg);
-    transition: border-color 160ms ease;
-    pointer-events: none;
-    content: "";
-  }
-
   .balao:has(.balao-campo:focus) {
     border-color: var(--cor-aba);
     outline: 2px solid var(--cor-aba);
@@ -245,6 +212,28 @@
       background: Highlight;
       color: HighlightText;
     }
+  }
+
+  /* A palavra já diz o que é: cor de verdade só para o que pode estar errado. */
+  .selo-confianca {
+    display: inline-block;
+    margin-left: 0.5rem;
+    border: 1px solid var(--color-stone-300);
+    border-radius: 999px;
+    padding: 0 0.5rem;
+    color: var(--color-stone-700);
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
+
+  .selo-confianca[data-nivel="media"] {
+    border-style: dashed;
+    border-color: var(--color-stone-400);
+  }
+
+  .selo-confianca[data-nivel="baixa"] {
+    border-color: var(--color-red-700);
+    color: var(--color-red-700);
   }
 
   .barra-nota {

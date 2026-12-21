@@ -1,5 +1,5 @@
 // Pergunta antes de uma ação sem volta. Uso: if (await confirmar({ titulo, texto, acao, manter })) ...
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
 
 type Pergunta = {
   titulo: string
@@ -23,7 +23,12 @@ export function useConfirmacao() {
 function Janela({ titulo, texto, acao, manter, responder }: Pergunta & { responder: (sim: boolean) => void }) {
   const janela = useRef<HTMLDialogElement>(null)
   const id = useId()
-  useEffect(() => janela.current?.showModal(), [])
+  // Fechar antes de sair da tela faz o navegador devolver o foco ao botão que abriu a janela.
+  useLayoutEffect(() => {
+    const aberta = janela.current
+    aberta?.showModal()
+    return () => aberta?.close()
+  }, [])
 
   return (
     <dialog ref={janela} className="janela" aria-labelledby={`${id}-titulo`} aria-describedby={`${id}-texto`}

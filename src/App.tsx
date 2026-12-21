@@ -58,7 +58,8 @@ export function App() {
           <Route path="/leads" element={<Leads />} />
           <Route path="/integracao" element={<Integracao />} />
           <Route path="/crm-teste" element={<CrmTeste />} />
-          <Route path="/api" element={<Api />} />
+          {/* Não pode ser /api: esse endereço é do servidor. */}
+          <Route path="/chaves" element={<Api />} />
           <Route path="/perfil" element={<MeuPerfil />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

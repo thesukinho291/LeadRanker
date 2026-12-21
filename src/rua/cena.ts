@@ -12,6 +12,8 @@ type Trecho=ReturnType<typeof criarLoja> & {
 const antigo=-10000
 const limitar=T.MathUtils.clamp
 const dia=new T.Color(0xffe6c4),lua=new T.Color(0x94baff)
+// A rua é vista meio de lado: dá para ver a fundura das lojas sem entortar os letreiros.
+const olhar=.15
 
 export function criarRua(canvas:HTMLCanvasElement,leve:boolean){
   const r=new T.WebGLRenderer({canvas,alpha:true,antialias:!leve})
@@ -22,6 +24,7 @@ export function criarRua(canvas:HTMLCanvasElement,leve:boolean){
   sol.target.position.set(0,1,0)
   mundo.add(sol.target)
   if(leve) sol.shadow.mapSize.set(1024,1024)
+  Object.assign(sol.shadow.camera,{left:-17,right:16})
   r.shadowMap.enabled=true
   r.shadowMap.type=T.PCFShadowMap
   r.shadowMap.autoUpdate=false
@@ -49,6 +52,8 @@ export function criarRua(canvas:HTMLCanvasElement,leve:boolean){
   let limite=leve?1.5:2,soma=0,amostras=0
   let largura=0,altura=0,mouse=0,inclinacao=0,guinada=0
   let dedo:{id:number,x:number,origem:number,moveu:boolean}|undefined
+  let conferencia:ReturnType<typeof setTimeout>|undefined
+  const raio=new T.Raycaster(),frente=new T.Plane(new T.Vector3(0,0,1),0),ponto=new T.Vector3()
 
   function pedir(){
     if(props && visivel && !document.hidden && !perdeu && !lento && !pedido)
@@ -165,7 +170,7 @@ export function criarRua(canvas:HTMLCanvasElement,leve:boolean){
         l.giro=l.balanco=tempo
       }
       l.g.position.x=centro(i)
-      l.g.visible=Math.abs(centro(i)-mov.x)<campo*.56+w(i)*.56
+      l.g.visible=Math.abs(centro(i)-mov.x)<campo*.62+w(i)*.56
       if(!l.g.visible) continue
       const ms=tempo-l.abertura,b=tempo-l.balanco
       const luz=l.animar(ms,b,tempo-l.giro,noite,rua.scale.y,tempo-l.letreiro)
@@ -180,12 +185,12 @@ export function criarRua(canvas:HTMLCanvasElement,leve:boolean){
       if((ms<(dados.nota<0?690:1280) && dados.nome) || b<700 || tempo-l.letreiro<510) anima=true
     }
     const a=centro(0)-w(0)/2,z=centro(ultimo)+w(ultimo)/2
-    esquerda.visible=c.tipo==='lojas' && mov.x-a<campo*.6
-    direita.visible=c.tipo==='lojas' && z-mov.x<campo*.6
+    esquerda.visible=c.tipo==='lojas' && mov.x-a<campo*.68
+    direita.visible=c.tipo==='lojas' && z-mov.x<campo*.68
     esquerda.position.x=a
     direita.position.x=z
     sinal.position.set(c.tipo==='lojas'?z+1.09:passo/2,0,.65)
-    sinal.visible=Math.abs(sinal.position.x-mov.x)<campo*.62+1
+    sinal.visible=Math.abs(sinal.position.x-mov.x)<campo*.68+1
     return anima
   }
 
@@ -209,7 +214,7 @@ export function criarRua(canvas:HTMLCanvasElement,leve:boolean){
     const suavizar=1-Math.exp(-dt*12)
     inclinacao+=(mouse-inclinacao)*suavizar
     guinada+=(angulo-guinada)*suavizar
-    const a=.024+inclinacao-guinada
+    const a=olhar+inclinacao-guinada
     posicionar(camera,mov.x,dist,y,a)
     return Math.abs(inclinacao-mouse)>.0001 || Math.abs(guinada-angulo)>.0001
   }
@@ -287,17 +292,30 @@ export function criarRua(canvas:HTMLCanvasElement,leve:boolean){
     }else return
     pedir()
   }
+  // Em que ponto da fachada o dedo encostou, já contando a câmera de lado.
+  function tocar(e:PointerEvent){
+    const q=canvas.getBoundingClientRect()
+    raio.setFromCamera(new T.Vector2((e.clientX-q.left)/q.width*2-1,1-(e.clientY-q.top)/q.height*2),camera)
+    return raio.ray.intersectPlane(frente,ponto)
+  }
   function soltar(e:PointerEvent){
     if(!dedo || dedo.id!==e.pointerId || props?.cena.tipo!=='lojas') return
-    const x=mov.x+(dedo.moveu?0:(e.clientX-canvas.getBoundingClientRect().left-largura/2)*unidades())
+    const toque=dedo.moveu?null:tocar(e)
+    const x=toque?toque.x:mov.x
     const i=mapaRua.perto(x)
-    const q=quadro(largura,altura,props.enquadramento==='ficha')
-    const y=(q.base-(e.clientY-canvas.getBoundingClientRect().top)/altura)*q.altura/q.escala
-    const dentro=dedo.moveu || (y>=0 && y<=5.1)
+    const y=toque?toque.y/rua.scale.y:0
+    const dentro=dedo.moveu || (!!toque && y>=0 && y<=5.1)
     const ok=e.type==='pointerup' && dentro && Math.abs(x-mapaRua.centro(i))<=mapaRua.largura(i)/2
     dedo=undefined
     mov.ir(ok?mapaRua.centro(i):mapaRua.alvo)
     if(ok && props.cena.lojas[i]) props.aoEscolher?.(props.cena.lojas[i].id)
+    // A tela pode recusar a troca (texto sem salvar): aí a câmera volta para a loja aberta.
+    clearTimeout(conferencia)
+    conferencia=setTimeout(()=>{
+      if(dedo || props?.cena.tipo!=='lojas' || mov.alvo===mapaRua.alvo) return
+      mov.ir(mapaRua.alvo)
+      pedir()
+    },320)
     pedir()
   }
   canvas.addEventListener('pointerdown',inicio)
@@ -341,6 +359,7 @@ export function criarRua(canvas:HTMLCanvasElement,leve:boolean){
       return ()=>{
         if(canvas.parentElement!==pai) return
         pausar()
+        clearTimeout(conferencia)
         dedo=props=undefined
         pronto=false
         avisar=()=>{}
@@ -355,6 +374,6 @@ export function criarRua(canvas:HTMLCanvasElement,leve:boolean){
 }
 
 export function posicionar(camera:T.PerspectiveCamera,x:number,dist:number,y:number,angulo:number){
-  camera.position.set(x+Math.sin(angulo)*dist,y+.078*dist,Math.cos(angulo)*dist)
+  camera.position.set(x+Math.sin(angulo)*dist,y+.115*dist,Math.cos(angulo)*dist)
   camera.lookAt(x,y,0)
 }

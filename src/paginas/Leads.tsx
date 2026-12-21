@@ -151,6 +151,7 @@ export function Leads() {
     avulsoTentado.current = chave
 
     let vivo = true
+    let terminou = false
     setBuscandoAvulso(leadUrl)
     api<{ lead?: Lead } & Partial<Lead>>('GET', `/leads/${encodeURIComponent(leadUrl)}`)
       .then((r) => {
@@ -167,10 +168,13 @@ export function Leads() {
         // Se der 404 ou falhar, segue com a lista carregada.
       })
       .finally(() => {
+        terminou = true
         if (vivo) setBuscandoAvulso(null)
       })
     return () => {
       vivo = false
+      // A lista mudou no meio do pedido: a próxima passada precisa pedir de novo.
+      if (!terminou) avulsoTentado.current = ''
     }
   }, [carregando, dados, leadUrl, versaoLista])
 
@@ -205,11 +209,12 @@ export function Leads() {
     window.scrollTo(0, 0)
   }
 
-  function atualizar(lead: Lead) {
+  function atualizar(lead: Lead, campos?: (keyof Lead)[]) {
     const anterior = dados?.leads.find((item) => item.id === lead.id)
-    setDados((atual) => atual && { ...atual, leads: atual.leads.map((item) => (item.id === lead.id ? lead : item)) })
-    if (anterior && anterior.etapa !== lead.etapa) recarregarResumo()
-    if (anterior && anterior.nota !== lead.nota) setBalancando(lead.id)
+    const novidade: Partial<Lead> = campos ? Object.fromEntries(campos.map((campo) => [campo, lead[campo]])) : lead
+    setDados((atual) => atual && { ...atual, leads: atual.leads.map((item) => (item.id === lead.id ? { ...item, ...novidade } : item)) })
+    if (anterior && novidade.etapa && anterior.etapa !== novidade.etapa) recarregarResumo()
+    if (anterior && novidade.nota !== undefined && anterior.nota !== novidade.nota) setBalancando(lead.id)
   }
 
   function marcar(id: string) {
@@ -337,15 +342,18 @@ export function Leads() {
         aoBalancar={setBalancando}
         aoAtualizar={atualizar}
         aoExcluir={excluir}
+        aoNaoSalvar={(lead) =>
+          setResultado({ erro: true, texto: `Não salvei a mensagem de ${lead.nome}. Abra a empresa e toque em Tentar de novo.` })
+        }
         selecionados={selecionados}
         aoMarcar={selecionando ? marcar : undefined}
         marcacaoBloqueada={ocupado}
         cabecalho={(acoes) => (
-          <header data-flutua className="cabecalho-empresas">
+          <>
             {selecionando ? (
               <>
                 <h1 className="sr-only">Empresas</h1>
-                <div className="barra-selecao">
+                <div data-flutua className="barra-selecao">
                   <div className="barra-selecao-topo">
                     <p role="status" className="contagem-selecao">
                       {selecionados.size === 1 ? '1 marcada' : `${selecionados.size} marcadas`}
@@ -400,7 +408,7 @@ export function Leads() {
 
             {!vazioGeral && (
               <>
-                <div role="group" aria-label="Filtrar por etapa" className="abas">
+                <div role="group" aria-label="Filtrar por etapa" className="abas abas-etapas">
                   {ABAS.map((aba) => (
                     <button
                       key={aba.valor || 'todas'}
@@ -432,7 +440,7 @@ export function Leads() {
                 </div>
               </>
             )}
-          </header>
+          </>
         )}
         corpoLista={
           <>

@@ -100,7 +100,7 @@ export function escolherLead<T extends Pick<Lead, 'id'>>(leads: readonly T[], id
   return leads.find((lead) => lead.id === id) ?? (computador ? leads[0] : undefined)
 }
 
-export const CAMPOS_EDICAO = ['nome', 'telefone', 'whatsapp', 'site', 'instagram', 'endereco', 'mensagem'] as const
+export const CAMPOS_EDICAO = ['nome', 'telefone', 'whatsapp', 'site', 'instagram', 'endereco'] as const
 type CampoEdicao = typeof CAMPOS_EDICAO[number]
 export type DadosEdicao = Record<CampoEdicao, string>
 

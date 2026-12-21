@@ -62,7 +62,7 @@ export function movimento(){
     return t<1
   }
   return {
-    get x(){return x},get v(){return v},andar,ir,
+    get x(){return x},get v(){return v},get alvo(){return alvo},andar,ir,
     buscar(){procurando=true;arrastando=false},
     parar(pos:number){x=alvo=pos;v=0;tempo=duracao;procurando=arrastando=false},
     puxar(pos:number){x=pos;v=0;arrastando=true},

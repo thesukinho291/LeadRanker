@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { escolherLead, proximaParaFalar, type Lead } from '../lib/leads'
+import { temRascunho } from '../lib/rascunhos'
 import { Fachada } from './Fachada'
 import { FichaLead } from './FichaLead'
 import { ListaLeads } from './ListaLeads'
@@ -36,6 +37,7 @@ export function MesaLeads({
   aoBalancar,
   aoAtualizar,
   aoExcluir,
+  aoNaoSalvar,
   cabecalho,
   corpoLista,
   rodape,
@@ -48,8 +50,9 @@ export function MesaLeads({
   esmaecida?: boolean
   balancando?: string | null
   aoBalancar: (id: string | null) => void
-  aoAtualizar: (lead: Lead) => void
+  aoAtualizar: (lead: Lead, campos?: (keyof Lead)[]) => void
   aoExcluir: (ids: string[]) => Promise<string[] | undefined>
+  aoNaoSalvar: (lead: Lead) => void
   cabecalho: (acoes: AcoesMesa) => ReactNode
   corpoLista?: ReactNode
   rodape?: (confirmar: () => boolean) => ReactNode
@@ -115,7 +118,8 @@ export function MesaLeads({
       window.history.go(indice - destino)
     }
     function aoSair(evento: BeforeUnloadEvent) {
-      if (!alterado.current) return
+      // Fechar a página corta o salvamento no meio, então aqui o que está a caminho também conta.
+      if (!alterado.current && !temRascunho()) return
       evento.preventDefault()
       evento.returnValue = ''
     }
@@ -226,6 +230,7 @@ export function MesaLeads({
       [...listaAntes.slice(0, Math.max(0, indice))].reverse().find((item) => !removidos.has(item.id))
 
     if (computador) {
+      focarFicha.current = true
       const novos = new URLSearchParams(params)
       if (vizinha) novos.set('lead', vizinha.id)
       else novos.delete('lead')
@@ -285,7 +290,7 @@ export function MesaLeads({
           <Fachada leads={leads} atual={lead} movel={fichaMovel} aoIr={(id) => abrir(id, false)} aoVoltar={voltar} />
           <div
             key={lead.id}
-            className="ficha-miolo"
+            className="ficha-troca"
             data-trocou={troca?.id === lead.id || undefined}
             style={troca?.id === lead.id ? ({ '--troca-de': `${troca.direcao * 14}px` } as CSSProperties) : undefined}
           >
@@ -294,7 +299,8 @@ export function MesaLeads({
               lead={lead}
               proxima={proximaParaFalar(leads, lead.id)}
               aoAtualizar={aoAtualizar}
-              aoIr={(id) => abrir(id, false)}
+              aoIr={(id) => abrir(id, true)}
+              aoNaoSalvar={aoNaoSalvar}
               aoExcluir={(alvo) => {
                 void pedirExclusao([alvo.id])
               }}

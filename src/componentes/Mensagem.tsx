@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { api, ErroApi } from '../lib/api'
 import { linkInstagram, linkSite, type Lead } from '../lib/leads'
+import { esquecerRascunho, guardarRascunho, lerRascunho, marcarFalha } from '../lib/rascunhos'
 
 type Perfil = { nome: string; empresa: string; oferta: string; cidade: string; exemplosTexto: string }
 
@@ -119,6 +120,7 @@ export function Mensagem({
   aoAtualizar,
   aoAbrirWhatsApp,
   aoMudarSujo,
+  aoNaoSalvar,
 }: {
   lead: Lead
   escrevendo: boolean
@@ -127,47 +129,64 @@ export function Mensagem({
   avisoIa: string
   textoRef: RefObject<string>
   aoEscrever: () => void
-  aoAtualizar: (lead: Lead) => void
+  aoAtualizar: (lead: Lead, campos?: (keyof Lead)[]) => void
   aoAbrirWhatsApp: () => void
   aoMudarSujo: (sujo: boolean) => void
+  /** O salvamento falhou depois que a pessoa já tinha ido para outra empresa. */
+  aoNaoSalvar: (lead: Lead) => void
 }) {
   const idCampo = useId()
+  const [rascunho] = useState(() => lerRascunho(lead.id))
   const campoRef = useRef<HTMLTextAreaElement>(null)
-  const [texto, setTexto] = useState(lead.mensagem)
+  const [texto, setTexto] = useState(rascunho?.texto ?? lead.mensagem)
   const [focado, setFocado] = useState(false)
   const [salvando, setSalvando] = useState(false)
   const [salvo, setSalvo] = useState(false)
-  const [erroSalvar, setErroSalvar] = useState(false)
+  const [erroSalvar, setErroSalvar] = useState(rascunho?.falhou ?? false)
   const [copiada, setCopiada] = useState(false)
   const [erroCopia, setErroCopia] = useState(false)
 
   const ultimaSalva = useRef(lead.mensagem)
   const ultimaAnalise = useRef(versaoAnalise)
   const versaoSalvar = useRef(0)
+  const fila = useRef(Promise.resolve())
   const vivo = useRef(true)
   const timerSalvo = useRef<ReturnType<typeof setTimeout> | null>(null)
   const timerCopia = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  // Texto que voltou de um salvamento que falhou.
+  useLayoutEffect(() => {
+    if (!rascunho) return
+    textoRef.current = rascunho.texto
+    aoMudarSujo(rascunho.falhou)
+  }, [rascunho, textoRef, aoMudarSujo])
 
   useEffect(() => {
     vivo.current = true
     return () => {
       vivo.current = false
+      // Saiu mesmo com o aviso de "Não salvou" na tela: escolheu descartar.
+      if (lerRascunho(lead.id)?.falhou) esquecerRascunho(lead.id)
       if (timerSalvo.current) clearTimeout(timerSalvo.current)
       if (timerCopia.current) clearTimeout(timerCopia.current)
     }
-  }, [])
+  }, [lead.id])
 
   // Quando a IA escreve uma mensagem nova (ou a mensagem muda por fora), traz o texto para o balão.
   useLayoutEffect(() => {
     const novaAnalise = versaoAnalise !== ultimaAnalise.current
     ultimaAnalise.current = versaoAnalise
     if (!novaAnalise && lead.mensagem === ultimaSalva.current) return
+    const escrevendoAgora = !novaAnalise && textoRef.current !== ultimaSalva.current
     ultimaSalva.current = lead.mensagem
+    // Não passa por cima do que a pessoa está digitando.
+    if (escrevendoAgora) return aoMudarSujo(textoRef.current !== lead.mensagem)
+    esquecerRascunho(lead.id)
     textoRef.current = lead.mensagem
     setTexto(lead.mensagem)
     setErroSalvar(false)
     aoMudarSujo(false)
-  }, [lead.mensagem, versaoAnalise, aoMudarSujo, textoRef])
+  }, [lead.id, lead.mensagem, versaoAnalise, aoMudarSujo, textoRef])
 
   // Reserva para navegadores sem field-sizing: content.
   useLayoutEffect(() => {
@@ -177,18 +196,28 @@ export function Mensagem({
     el.style.height = `${el.scrollHeight}px`
   }, [texto, escrevendo])
 
-  async function salvarAgora(valor: string) {
+  function salvarAgora(valor: string) {
     if (valor === ultimaSalva.current) return
     const versao = ++versaoSalvar.current
+    guardarRascunho(lead.id, valor)
+    // O texto já está a caminho: trocar de empresa agora não perde nada, então não precisa perguntar.
+    aoMudarSujo(false)
     setSalvando(true)
     setErroSalvar(false)
     setSalvo(false)
+    // Um salvamento de cada vez: o texto antigo não pode chegar depois do novo.
+    fila.current = fila.current.then(() => enviar(valor, versao))
+  }
+
+  async function enviar(valor: string, versao: number) {
+    if (versao !== versaoSalvar.current) return
     try {
       const r = await api<{ lead: Lead }>('PATCH', `/leads/${lead.id}`, { mensagem: valor })
+      esquecerRascunho(lead.id, valor)
       ultimaSalva.current = r.lead.mensagem
-      aoAtualizar(r.lead)
+      aoAtualizar(r.lead, ['mensagem'])
       if (!vivo.current || versao !== versaoSalvar.current) return
-      const aindaSujo = textoRef.current !== ultimaSalva.current
+      const aindaSujo = textoRef.current !== valor
       aoMudarSujo(aindaSujo)
       if (!aindaSujo) {
         setSalvo(true)
@@ -196,7 +225,8 @@ export function Mensagem({
         timerSalvo.current = setTimeout(() => vivo.current && setSalvo(false), 2000)
       }
     } catch {
-      if (!vivo.current || versao !== versaoSalvar.current) return
+      if (!marcarFalha(lead.id, valor)) return
+      if (!vivo.current) return aoNaoSalvar(lead)
       aoMudarSujo(true)
       setErroSalvar(true)
     } finally {
@@ -245,6 +275,19 @@ export function Mensagem({
   }
 
   const temMensagem = Boolean(texto.trim() || focado || erroSalvar || ultimaSalva.current.trim())
+  const numero = (lead.whatsapp || lead.telefone || '').replace(/\D/g, '')
+  const urlInstagram = linkInstagram(lead.instagram)
+  const urlSite = linkSite(lead.site)
+  const semTelefone = !numero && (
+    <p className="mt-3 text-sm text-stone-600">
+      O mapa não tem telefone desta empresa.{' '}
+      {urlInstagram
+        ? 'Dá para copiar a mensagem e mandar pelo Instagram.'
+        : urlSite
+          ? 'Dá para copiar a mensagem e mandar pelo site.'
+          : 'Se você achar o número, use Corrigir dados.'}
+    </p>
+  )
 
   if (!temMensagem) {
     return (
@@ -255,6 +298,7 @@ export function Mensagem({
           </p>
           {erroAnalise && <p role="alert" className="mt-2 text-sm text-red-700">{erroAnalise.message}</p>}
         </div>
+        {semTelefone}
         <div className="balao-acoes">
           <button type="button" onClick={aoEscrever} className="botao-principal">
             {erroAnalise ? 'Tentar de novo' : 'Escrever a mensagem'}
@@ -264,17 +308,14 @@ export function Mensagem({
     )
   }
 
-  const numero = (lead.whatsapp || lead.telefone || '').replace(/\D/g, '')
   const textoWhatsApp = texto ? `?text=${encodeURIComponent(texto)}` : ''
-  const urlInstagram = linkInstagram(lead.instagram)
-  const urlSite = linkSite(lead.site)
 
   return (
     <section className="ficha-conversa" aria-label="Mensagem">
       <div className="balao">
         <div className="balao-topo">
           <label htmlFor={idCampo} className="balao-rotulo">Mensagem para mandar</label>
-          {salvo && <span role="status" className="font-semibold text-green-800">Salvo</span>}
+          {salvo && <span role="status" className="font-semibold">Salvo</span>}
         </div>
         <textarea
           ref={campoRef}
@@ -288,11 +329,16 @@ export function Mensagem({
             textoRef.current = novo
             setTexto(novo)
             if (salvo) setSalvo(false)
-            aoMudarSujo(novo !== ultimaSalva.current)
+            const igualAoSalvo = novo === ultimaSalva.current
+            aoMudarSujo(!igualAoSalvo)
+            if (igualAoSalvo && erroSalvar) {
+              setErroSalvar(false)
+              esquecerRascunho(lead.id)
+            }
           }}
           onBlur={() => {
             setFocado(false)
-            void salvarAgora(textoRef.current)
+            salvarAgora(textoRef.current)
           }}
           className="balao-campo"
         />
@@ -323,7 +369,7 @@ export function Mensagem({
         </div>
       )}
 
-      {!numero && <p className="mt-3 text-sm text-stone-600">O mapa não tem telefone desta empresa.</p>}
+      {semTelefone}
 
       <div className="balao-acoes">
         {numero ? (

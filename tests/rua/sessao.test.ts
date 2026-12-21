@@ -1,9 +1,9 @@
 import {afterEach,expect,it,vi} from 'vitest'
-import type {Scene} from 'three'
+import type {Camera,Scene} from 'three'
 import {criarRua} from '../../src/rua/cena'
 import type {CenaDaRua,LojaDaRua} from '../../src/rua/contrato'
 
-let mundo:Scene
+let mundo:Scene,olho:Camera
 vi.mock('three',async importar=>{
   const three=await importar<typeof import('three')>()
   return {...three,WebGLRenderer:class {
@@ -11,7 +11,7 @@ vi.mock('three',async importar=>{
     info={render:{calls:0,triangles:0}}
     setPixelRatio(){}
     setSize(){}
-    render(s:Scene){mundo=s}
+    render(s:Scene,c:Camera){mundo=s;olho=c}
   }}
 })
 vi.mock('../../src/cena/luz',async()=>{
@@ -99,6 +99,30 @@ it('remonta, passeia por 1 segundo, revela até 1,8 s e para',()=>{
   b.toque('pointermove',35)
   b.toque('pointerup',35)
   expect(b.selecionar).toHaveBeenCalledWith('44')
+})
+
+it('volta para a loja aberta quando a tela recusa a escolha',()=>{
+  vi.useFakeTimers()
+  try{
+    const b=bancada()
+    b.montar()
+    b.mudar(lista)
+    b.ver(true)
+    b.esperar(110)
+    const aberta=olho.position.x
+    b.toque('pointerdown',345)
+    b.toque('pointermove',35)
+    b.toque('pointerup',35)
+    expect(b.selecionar).toHaveBeenCalledWith('8')
+    b.esperar(110)
+    expect(olho.position.x-aberta).toBeGreaterThan(3)
+    vi.advanceTimersByTime(400)
+    b.esperar(110)
+    expect(olho.position.x).toBeCloseTo(aberta,1)
+    expect(b.rua.info().desenhando).toBe(false)
+  }finally{
+    vi.useRealTimers()
+  }
 })
 
 it('pausa fora da vista, na aba oculta e ao perder o contexto',()=>{

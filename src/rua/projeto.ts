@@ -43,8 +43,8 @@ export function linhas(nome:string) {
 }
 
 export function quadro(w:number,h:number,ficha:boolean) {
-  const largura=ficha?Math.max(7.38,Math.min(13,w/65)):Math.max(8.16,Math.min(24,w/h*8.55))
+  const largura=ficha?Math.max(8.6,Math.min(15,w/49)):Math.max(8.6,Math.min(24,w/h*9.4))
   const altura=largura*h/w
-  const escala=Math.min(1,altura/(ficha?5.65:8.25))
-  return {largura,altura,escala,base:ficha?.94:.695}
+  const escala=Math.min(1,altura/(ficha?5.65:9))
+  return {largura,altura,escala,base:ficha?.94:.715}
 }

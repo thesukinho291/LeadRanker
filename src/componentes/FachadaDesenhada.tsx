@@ -106,6 +106,7 @@ function Fachada({l,w,uid}:{l:LojaDaRua,w:number,uid:string}){
       <path d={`M${s*(w/2-155)} 0V${a} M${-s*57} 0V${a} M${-w/2+37} ${a+56}h${w-74}`} stroke={ferro} strokeWidth="7"/>
     </g>:<g>
       <rect x={-w/2+38} y={a} width={w-76} height={-a} fill={`url(#${uid}aco)`}/>
+      <rect x={-w/2+38} y={a} width={w-76} height={-a} fill={p.lona} opacity=".52"/>
       <path d={`M${-w/2+38} -4h${w-76}M-155 -24h34M121 -24h34M0 -4v-15`} stroke="#676767" strokeWidth="6"/>
     </g>}
     <rect x={-w/2+36} y={a} width={w-72} height="72" fill={`url(#${uid}sombra)`}/>

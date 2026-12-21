@@ -81,3 +81,19 @@ export function ordenarPorNota<T extends Pick<Lead, 'nota'>>(leads: readonly T[]
 export function escolherPrimeira<T extends Pick<Lead, 'id' | 'etapa'>>(leads: readonly T[]): T | undefined {
   return leads.find((lead) => lead.etapa === 'novo') ?? leads[0]
 }
+
+const AVISO_VAZIO = {
+  oferta: 'Diga o que você vende, em poucas palavras.',
+  nome: 'Diga seu nome, para eu assinar a mensagem.',
+  nicho: 'Diga o tipo de empresa, por exemplo padaria.',
+  cidade: 'Diga em qual cidade procurar.',
+}
+
+/** O que dizer em cada campo em branco, na ordem da tela. Só olha os campos que vieram. */
+export function camposVazios(campos: { [campo in keyof typeof AVISO_VAZIO]?: string }): Record<string, string> {
+  const vazios: Record<string, string> = {}
+  for (const campo of Object.keys(AVISO_VAZIO) as (keyof typeof AVISO_VAZIO)[]) {
+    if (campos[campo] !== undefined && !campos[campo].trim()) vazios[campo] = AVISO_VAZIO[campo]
+  }
+  return vazios
+}

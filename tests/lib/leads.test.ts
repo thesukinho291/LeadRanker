@@ -58,7 +58,6 @@ describe('camposMudados', () => {
     site: 'loja.example',
     instagram: '@loja',
     endereco: 'Rua Um',
-    mensagem: 'Olá!',
   }
   const dados: DadosEdicao = { ...lead, telefone: '' }
 
@@ -67,8 +66,8 @@ describe('camposMudados', () => {
   })
 
   it('envia só os campos alterados, inclusive quando um valor é apagado', () => {
-    expect(camposMudados(lead, { ...dados, nome: 'Nova loja', instagram: '', mensagem: 'Oi!' }))
-      .toEqual({ nome: 'Nova loja', instagram: '', mensagem: 'Oi!' })
+    expect(camposMudados(lead, { ...dados, nome: 'Nova loja', instagram: '' }))
+      .toEqual({ nome: 'Nova loja', instagram: '' })
   })
 })
 

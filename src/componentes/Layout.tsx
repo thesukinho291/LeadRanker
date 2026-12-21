@@ -8,7 +8,7 @@ const abas = [
   { para: '/perfil', nome: 'Meus dados' },
   { para: '/integracao', nome: 'CRM' },
   { para: '/crm-teste', nome: 'CRM de teste' },
-  { para: '/api', nome: 'API' },
+  { para: '/chaves', nome: 'API' },
 ]
 
 // A ordem das telas, da esquerda para a direita. Serve para a tela nova entrar pelo lado certo.
@@ -43,7 +43,8 @@ export function Layout({ anonimo, email, children }: { anonimo: boolean; email: 
         data-larga={pathname === '/buscar' || undefined}
         onFocus={({ target }) => {
           // Só para quem anda pelo teclado: num clique de mouse, rolar faria perder o clique.
-          if (!target.matches(':focus-visible')) return
+          // Título e ficha (tabindex -1) recebem o foco pelo código e são maiores que o vão livre.
+          if (!target.matches(':focus-visible') || target.tabIndex < 0) return
           const campo = target.getBoundingClientRect()
           const tampado = [...document.querySelectorAll('[data-flutua]')].some((peca) => {
             if (peca.contains(target)) return false

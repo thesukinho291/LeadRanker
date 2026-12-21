@@ -111,6 +111,10 @@ body {
   margin-left: auto;
 }
 
+.topo-acoes [data-sair] {
+  min-width: 44px;
+}
+
 .topo-email {
   overflow: hidden;
   color: var(--color-concreto);
@@ -375,10 +379,42 @@ body {
   box-shadow: 0 1px 3px rgb(0 0 0 / 14%);
 }
 
+/* No escuro a escolhida também é a mais clara, como de dia. */
+:root[data-tema="escuro"] .abas { background: var(--color-white); }
+:root[data-tema="escuro"] .abas > :is([aria-current="page"], [aria-pressed="true"]) { background: var(--color-stone-300); }
+
 .abas > :focus-visible { outline-offset: -3px; }
 
 @media (pointer: fine) {
   .abas > * { min-height: 38px; }
+}
+
+/* As seis etapas das empresas ficam sempre à vista, sem nada escondido na lateral. */
+.abas-etapas {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 10px;
+  border-radius: 20px;
+}
+
+.abas-etapas > * {
+  justify-content: center;
+  gap: 5px;
+  padding-inline: 4px;
+  border-radius: 17px;
+  font-size: 0.84375rem;
+}
+
+@media (width >= 360px) {
+  .abas-etapas { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* Situação dos envios ao CRM: quebra de linha em vez de rolar. */
+.abas-quebra {
+  flex-wrap: wrap;
+  margin-bottom: 0;
+  border-radius: 24px;
 }
 
 .janela {
@@ -446,7 +482,8 @@ body {
     font-weight: 780;
     font-size: clamp(1.75rem, 3vw, 2.5rem);
     line-height: 1.05;
-    letter-spacing: -0.03em;
+    letter-spacing: -0.02em;
+    word-spacing: 0.05em;
     text-wrap: balance;
   }
 
@@ -533,6 +570,11 @@ body {
     outline-offset: 2px;
   }
 
+  /* Título e ficha recebem o foco só para o leitor de tela continuar dali: não são botões. */
+  .app [tabindex="-1"]:focus-visible {
+    outline: none;
+  }
+
   .plaquinha {
     display: inline-grid;
     flex: none;
@@ -567,32 +609,7 @@ body {
     box-shadow: inset 0 0 0 1px var(--color-stone-300);
   }
 
-  .plaquinha-grande {
-    position: relative;
-    width: clamp(4rem, 12vw, 5.75rem);
-    height: 4.5rem;
-    margin-top: 0.75rem;
-    font-size: 2rem;
-  }
-
-  .plaquinha-grande::before, .plaquinha-grande::after {
-    position: absolute;
-    top: -0.875rem;
-    width: 4px;
-    height: 0.875rem;
-    border: 1px solid var(--color-concreto);
-    border-radius: 4px;
-    content: "";
-  }
-
-  .plaquinha-grande::before { left: 24%; }
-  .plaquinha-grande::after { right: 24%; }
-
-  .lista-leads {
-    padding: 6px;
-  }
-
-  .lista-leads, .cartao, .cartao-lista, .mensagem-lead {
+  .cartao, .cartao-lista {
     border-radius: 22px;
     background: var(--color-white);
   }
@@ -600,15 +617,39 @@ body {
   .cartao { padding: clamp(1rem, 3vw, 1.5rem); }
   .cartao-lista { overflow: hidden; }
 
-  .linha-lead {
-    display: flex;
-    align-items: center;
-    border-radius: 16px;
+  /* Balão de conversa: a mensagem na ficha e a prévia em Meus dados. */
+  .balao {
+    position: relative;
+    width: 100%;
+    max-width: 65ch;
+    border: 1px solid var(--color-borda);
+    border-radius: 20px 20px 20px 8px;
+    background: var(--color-white);
+    padding: 0.75rem 1rem;
+    transition: border-color 160ms ease;
   }
 
-  .linha-lead button { border-radius: 16px; }
-  .linha-lead:hover { background: var(--color-stone-50); }
-  .linha-lead.linha-atual { background: color-mix(in srgb, var(--color-placa) 13%, var(--color-white)); }
+  @media (min-width: 640px) {
+    .balao {
+      padding: 0.875rem 1.125rem;
+    }
+  }
+
+  .balao::after {
+    position: absolute;
+    bottom: -7px;
+    left: 22px;
+    width: 12px;
+    height: 12px;
+    border-right: 1px solid var(--color-borda);
+    border-bottom: 1px solid var(--color-borda);
+    border-bottom-right-radius: 3px;
+    background: var(--color-white);
+    transform: rotate(45deg);
+    transition: border-color 160ms ease;
+    pointer-events: none;
+    content: "";
+  }
 
   .opcao {
     cursor: pointer;
@@ -627,29 +668,6 @@ body {
   }
 
   .ficha-lead { min-width: 0; }
-
-  .letreiro {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 1rem;
-    border: 1px solid currentColor;
-    border-radius: 12px;
-    padding: clamp(0.875rem, 3vw, 1.75rem);
-    background: #fff0cd;
-    color: #185337;
-    outline: 1px solid currentColor;
-    outline-offset: -5px;
-  }
-
-  :root[data-tema="escuro"] .letreiro {
-    background: #2b2616;
-    color: #f0dca8;
-  }
-
-  .mensagem-lead {
-    padding: clamp(1rem, 3vw, 1.5rem);
-  }
 
   .botao[aria-pressed="true"] {
     border-color: var(--cor-aba);

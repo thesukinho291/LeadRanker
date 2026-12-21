@@ -31,28 +31,18 @@
     }
   }
 
-  .ficha-miolo {
+  .ficha-troca {
     padding: 16px clamp(16px, 4vw, 24px) 0;
   }
 
-  .ficha-miolo[data-trocou] {
+  .ficha-troca[data-trocou] {
     animation: miolo-troca 240ms var(--chega) both;
   }
 
   @media (min-width: 1024px) {
-    .ficha-miolo {
+    .ficha-troca {
       padding: 20px 0 0;
     }
-  }
-
-  /* Barra presa no alto da coluna da lista, com fundo sólido do site. */
-  .cabecalho-empresas {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    margin-bottom: 6px;
-    background: var(--color-cal);
-    padding-block: 6px 12px;
   }
 
   .cabecalho-topo {
@@ -65,10 +55,16 @@
     margin-bottom: 12px;
   }
 
+  /* Escolhendo empresas, os botões acompanham a rolagem da lista. */
   .barra-selecao {
+    position: sticky;
+    top: 0;
+    z-index: 10;
     display: grid;
     gap: 8px;
-    margin-bottom: 12px;
+    margin-bottom: 4px;
+    background: var(--color-cal);
+    padding-block: 6px 8px;
   }
 
   .barra-selecao-topo {
@@ -93,11 +89,6 @@
     gap: 8px;
   }
 
-  .cabecalho-empresas .abas {
-    max-width: 100%;
-    margin-bottom: 10px;
-  }
-
   .aba-conta {
     color: var(--color-concreto);
     font-size: 0.8125rem;
@@ -110,6 +101,7 @@
     min-width: 0;
     align-items: center;
     gap: 8px;
+    margin-bottom: 14px;
   }
 
   .filtro-nota label {
@@ -189,26 +181,32 @@
 
   .plaquinha-pendurada {
     position: relative;
-    margin-top: 3px;
+    margin-top: 7px;
+    transform-origin: 50% -7px;
   }
 
-  .plaquinha-pendurada::before,
-  .plaquinha-pendurada::after {
+  /* Arame em V e o prego em cima: dois lados de um quadrado girado e achatado. */
+  .plaquinha-pendurada::before {
     position: absolute;
-    top: -5px;
-    width: 2px;
-    height: 5px;
-    border-radius: 2px;
-    background: var(--color-concreto);
+    top: -10px;
+    left: calc(50% - 9.5px);
+    width: 19px;
+    height: 19px;
+    border: solid var(--color-concreto);
+    border-width: 1.5px 0 0 1.5px;
+    transform: scaleY(0.5) rotate(45deg);
     content: "";
   }
 
-  .plaquinha-pendurada::before {
-    left: 26%;
-  }
-
   .plaquinha-pendurada::after {
-    right: 26%;
+    position: absolute;
+    top: -10px;
+    left: calc(50% - 2px);
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--color-asfalto);
+    content: "";
   }
 
   @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
@@ -326,7 +324,7 @@
     width: 100%;
     height: 200px;
     overflow: hidden;
-    background: var(--color-stone-200);
+    background: color-mix(in srgb, var(--color-placa) 10%, var(--color-cal));
   }
 
   @media (min-width: 1024px) {
@@ -336,67 +334,25 @@
     }
   }
 
-  .botao-fachada {
-    position: absolute;
-    z-index: 2;
-    display: grid;
-    width: 44px;
-    height: 44px;
-    place-items: center;
-    border: 1px solid var(--color-borda);
-    border-radius: 999px;
-    background: var(--color-white);
-    color: var(--color-asfalto);
-    cursor: pointer;
-    transition: transform 120ms ease-out, background-color 160ms ease;
-  }
-
-  .botao-fachada:hover {
-    background: var(--color-stone-100);
-  }
-
-  .botao-fachada:active {
-    transform: scale(0.95);
-  }
-
-  .botao-fachada svg {
-    width: 20px;
-    height: 20px;
-  }
-
-  .botao-fachada-voltar {
-    top: max(12px, env(safe-area-inset-top, 0px));
-    left: 12px;
-  }
-
-  .botao-fachada-anterior {
-    top: calc(50% - 4px);
-    left: 12px;
-  }
-
-  .botao-fachada-proxima {
-    top: calc(50% - 4px);
-    right: 12px;
-  }
-
-  @media (min-width: 1024px) {
-    .botao-fachada-anterior,
-    .botao-fachada-proxima {
-      top: calc(50% - 22px);
-    }
-  }
-
   .fachada-legenda {
     position: absolute;
     z-index: 1;
     right: 12px;
-    bottom: 10px;
+    bottom: 6px;
     border-radius: 999px;
     background: color-mix(in srgb, var(--color-white) 88%, transparent);
-    padding: 2px 9px;
+    padding: 0 8px;
     color: var(--color-concreto);
     font-size: 0.75rem;
+    line-height: 1.5;
     pointer-events: none;
+  }
+
+  /* No celular o alto da rua tem o botão Voltar: as setas descem um pouco para não brigar com ele. */
+  @media (max-width: 1023px) {
+    .fachada {
+      --altura-setas: 56px;
+    }
   }
 
   @media (forced-colors: active) {
@@ -405,8 +361,5 @@
       outline-offset: -2px;
     }
 
-    .botao-fachada {
-      border-color: ButtonBorder;
-    }
   }
 }

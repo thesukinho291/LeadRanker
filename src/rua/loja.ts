@@ -120,11 +120,13 @@ function texturaAco(){
   return map
 }
 
-function persiana(g:T.Group,w:number,h:number){
-  // Cada porta tem seu próprio recorte da mesma textura.
+function persiana(g:T.Group,w:number,h:number,lona:string){
+  // Cada porta tem seu próprio recorte da mesma textura e a cor da loja.
   aco??=texturaAco()
   const map=aco.clone()
-  const porta=new T.Mesh(new T.PlaneGeometry(w,h).translate(0,-h/2,0),new T.MeshStandardMaterial({map,roughness:.56}))
+  const porta=new T.Mesh(new T.PlaneGeometry(w,h).translate(0,-h/2,0),new T.MeshStandardMaterial({
+    map,roughness:.56,color:new T.Color(lona).lerp(new T.Color('#ffffff'),.3),
+  }))
   porta.name='Porta de enrolar'
   porta.position.set(0,h,.055)
   porta.receiveShadow=true
@@ -222,7 +224,7 @@ export function criarLoja(l:LojaDaRua,w:number){
   kit.fechar()
   const reflexos=l.nome?reflexo(g,w,vao):null
   const placaNome=letreiro(g,l.nome,w-.36,h-.65,p.tinta,ramoDaRua(l.ramo)==='pao')
-  const porta=persiana(g,w-.73,vao)
+  const porta=persiana(g,w-.73,vao,p.lona)
   const fundo=interior(w,vao)
   g.add(fundo)
   let nota=l.nota>=0?pendurar(g,x,y,l):null

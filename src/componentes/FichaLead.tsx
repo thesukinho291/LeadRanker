@@ -13,20 +13,16 @@ import { useConfirmacao } from './Confirmacao'
 import { EditarLead } from './EditarLead'
 import { Mensagem } from './Mensagem'
 
-const COR_CONFIANCA: Record<Confianca['nivel'], string> = {
-  alta: 'bg-green-100 text-green-800',
-  media: 'bg-amber-100 text-amber-800',
-  baixa: 'bg-stone-200 text-stone-700',
-}
-
 const ATIVIDADE = { sim: 'Sim', nao: 'Não', incerto: 'Não sei' }
 
 type PropsFicha = {
   lead: Lead
   proxima?: Lead
-  aoAtualizar: (lead: Lead) => void
+  /** Com campos, só eles mudam: duas respostas fora de ordem não desfazem uma à outra. */
+  aoAtualizar: (lead: Lead, campos?: (keyof Lead)[]) => void
   aoIr: (id: string) => void
   aoExcluir: (lead: Lead) => void
+  aoNaoSalvar: (lead: Lead) => void
   tituloPrincipal: boolean
   alterado: RefObject<boolean>
   escrever: boolean
@@ -57,7 +53,7 @@ function CampoContato({ nome, valor, href, confianca }: {
           valor
         )}
         {confianca && (
-          <span className={`ml-2 inline-block rounded px-1.5 py-0.5 text-xs ${COR_CONFIANCA[confianca.nivel]}`}>
+          <span className="selo-confianca" data-nivel={confianca.nivel}>
             {NOME_CONFIANCA[confianca.nivel]}
           </span>
         )}
@@ -71,7 +67,7 @@ export function FichaLead(props: PropsFicha) {
   return <MioloFicha key={props.lead.id} {...props} />
 }
 
-function MioloFicha({ lead, proxima, aoAtualizar, aoIr, aoExcluir, tituloPrincipal, alterado, escrever }: PropsFicha) {
+function MioloFicha({ lead, proxima, aoAtualizar, aoIr, aoExcluir, aoNaoSalvar, tituloPrincipal, alterado, escrever }: PropsFicha) {
   const idFicha = useId()
   const { confirmar, janela } = useConfirmacao()
 
@@ -165,7 +161,7 @@ function MioloFicha({ lead, proxima, aoAtualizar, aoIr, aoExcluir, tituloPrincip
     try {
       const r = await api<{ lead: Lead }>('PATCH', `/leads/${lead.id}`, { etapa: novaEtapa })
       if (versao !== versaoEtapa.current) return
-      aoAtualizar(r.lead)
+      aoAtualizar(r.lead, ['etapa', 'ultimo_contato_em'])
       if (vivo.current) setEtapaPendente(null)
     } catch (e) {
       if (!vivo.current || versao !== versaoEtapa.current) return
@@ -182,7 +178,7 @@ function MioloFicha({ lead, proxima, aoAtualizar, aoIr, aoExcluir, tituloPrincip
     try {
       const r = await api<{ lead: Lead }>('PATCH', `/leads/${lead.id}`, { etapa: 'contatado' })
       if (versao !== versaoEtapa.current) return
-      aoAtualizar(r.lead)
+      aoAtualizar(r.lead, ['etapa', 'ultimo_contato_em'])
       if (!vivo.current) return
       setEtapaPendente(null)
       setPerguntarMandou(false)
@@ -322,6 +318,7 @@ function MioloFicha({ lead, proxima, aoAtualizar, aoIr, aoExcluir, tituloPrincip
           if (etapaVisivel === 'novo') setPerguntarMandou(true)
         }}
         aoMudarSujo={marcarSujoMensagem}
+        aoNaoSalvar={aoNaoSalvar}
       />
 
       {perguntarMandou && etapaVisivel === 'novo' && (

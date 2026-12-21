@@ -26,7 +26,7 @@ export function chao(){
   for(let i=-6;i<6;i++) b(g,creme,(i+.5)*3,-.175,4.18,1.39,.012,.115)
   fechar()
   const asfalto=new T.Mesh(new T.PlaneGeometry(60,34),new T.MeshStandardMaterial({
-    color:0x53565c,roughness:.95,bumpMap:grao(),bumpScale:.022,
+    color:0x4b515b,roughness:.95,bumpMap:grao(),bumpScale:.022,
   }))
   asfalto.name='Asfalto'
   asfalto.rotation.x=-Math.PI/2

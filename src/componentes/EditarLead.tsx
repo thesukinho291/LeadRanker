@@ -1,20 +1,8 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type RefObject } from 'react'
 import { api, ErroApi } from '../lib/api'
-import { NOMES_CONTATO, type Lead } from '../lib/leads'
+import { CAMPOS_EDICAO, camposMudados, NOMES_CONTATO, type DadosEdicao, type Lead } from '../lib/leads'
 
-const CAMPOS = ['nome', 'telefone', 'whatsapp', 'site', 'instagram', 'endereco'] as const
-type Campo = typeof CAMPOS[number]
-type Dados = Record<Campo, string>
-
-const NOMES_CAMPOS: Record<Campo, string> = { ...NOMES_CONTATO, nome: 'Nome' }
-
-function mudancasNosDados(original: Lead, dados: Dados): Partial<Dados> {
-  const mudancas: Partial<Dados> = {}
-  for (const campo of CAMPOS) {
-    if (dados[campo] !== (original[campo] ?? '')) mudancas[campo] = dados[campo]
-  }
-  return mudancas
-}
+const NOMES_CAMPOS: Record<keyof DadosEdicao, string> = { ...NOMES_CONTATO, nome: 'Nome' }
 
 export function EditarLead({ lead, aoAtualizar, aoFechar, alterado }: {
   lead: Lead
@@ -25,7 +13,7 @@ export function EditarLead({ lead, aoAtualizar, aoFechar, alterado }: {
   const id = useId()
   const primeiroCampo = useRef<HTMLInputElement>(null)
   const [leadOriginal] = useState(lead)
-  const [dados, setDados] = useState<Dados>(() => ({
+  const [dados, setDados] = useState<DadosEdicao>(() => ({
     nome: lead.nome,
     telefone: lead.telefone ?? '',
     whatsapp: lead.whatsapp ?? '',
@@ -49,7 +37,7 @@ export function EditarLead({ lead, aoAtualizar, aoFechar, alterado }: {
   async function salvar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()
     if (salvando) return
-    const mudancas = mudancasNosDados(leadOriginal, dados)
+    const mudancas = camposMudados(leadOriginal, dados)
     if (Object.keys(mudancas).length === 0) {
       aoFechar()
       return
@@ -71,10 +59,10 @@ export function EditarLead({ lead, aoAtualizar, aoFechar, alterado }: {
   return (
     <form onSubmit={salvar} className="mt-3 space-y-3 text-sm">
       <div className="grid gap-3 sm:grid-cols-2">
-        {CAMPOS.map((campo) => {
+        {CAMPOS_EDICAO.map((campo) => {
           const campoId = `${id}-${campo}`
           const erroCampo = erro?.campos?.[campo]
-          const primeiro = campo === CAMPOS[0]
+          const primeiro = campo === CAMPOS_EDICAO[0]
           return (
             <div key={campo} className={campo === 'endereco' ? 'min-w-0 sm:col-span-2' : 'min-w-0'}>
               <label htmlFor={campoId} className="mb-1 block font-medium">{NOMES_CAMPOS[campo]}</label>
@@ -87,7 +75,7 @@ export function EditarLead({ lead, aoAtualizar, aoFechar, alterado }: {
                 disabled={salvando}
                 onChange={(evento: ChangeEvent<HTMLInputElement>) => {
                   const proximos = { ...dados, [campo]: evento.target.value }
-                  alterado.current = Object.keys(mudancasNosDados(leadOriginal, proximos)).length > 0
+                  alterado.current = Object.keys(camposMudados(leadOriginal, proximos)).length > 0
                   setDados(proximos)
                 }}
                 aria-invalid={erroCampo ? true : undefined}

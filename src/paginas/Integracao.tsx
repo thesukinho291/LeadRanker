@@ -167,9 +167,10 @@ export function Integracao() {
               <span aria-hidden="true" className="passo-numero">1</span>
               <div className="min-w-0 space-y-3">
                 <h2 className="titulo-parte">Cole o endereço que o seu CRM deu</h2>
-                <label className="block">
-                  <span className="font-semibold">Endereço do CRM (webhook)</span>
+                <div>
+                  <label htmlFor="url-crm" className="font-semibold">Endereço do CRM (webhook)</label>
                   <input
+                    id="url-crm"
                     value={url}
                     onChange={(e) => {
                       setUrl(e.target.value)
@@ -180,8 +181,8 @@ export function Integracao() {
                     aria-describedby={erroUrl ? 'erro-url' : undefined}
                     className={`campo mt-1 w-full font-mono text-xs disabled:opacity-65 ${erroUrl ? 'campo-invalido' : ''}`}
                   />
-                  {erroUrl && <span id="erro-url" role="alert" className="mt-1 block text-xs font-medium text-red-700">{erroUrl}</span>}
-                </label>
+                  {erroUrl && <p id="erro-url" role="alert" className="mt-1 text-xs font-medium text-red-700">{erroUrl}</p>}
+                </div>
 
                 {integ.travada ? (
                   <p className="text-xs text-stone-500">Na demonstração o envio vai só para o CRM de teste.</p>
@@ -303,7 +304,7 @@ export function Integracao() {
           </button>
         </div>
 
-        <div role="group" aria-label="Filtrar envios por situação" className="abas" style={{ marginBottom: 0 }}>
+        <div role="group" aria-label="Filtrar envios por situação" className="abas abas-quebra">
           {FILTROS.map(([valor, nome]) => (
             <button
               key={valor}
@@ -338,7 +339,7 @@ export function Integracao() {
                     >
                       {NOME_STATUS[e.status] ?? e.status}
                     </span>
-                    <span className="min-w-0 flex-1">
+                    <span className="min-w-0 flex-[1_1_9rem]">
                       <span className="block truncate font-semibold">{e.lead_nome ?? 'Empresa removida'}</span>
                       {e.ultimo_erro && <span className="block truncate text-xs text-stone-600">{e.ultimo_erro}</span>}
                     </span>
@@ -398,7 +399,7 @@ function DetalheEnvio({ id, aoMudar }: { id: string; aoMudar: () => void }) {
   return (
     <div className="space-y-3 border-t border-borda bg-stone-50 px-4 py-4 text-sm">
       {d.motivo ? (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3">
+        <div className="rounded-2xl border border-borda bg-white p-3">
           <p className="font-semibold">{d.motivo}</p>
           {d.oQueFazer && <p className="mt-1 text-stone-700">{d.oQueFazer}</p>}
         </div>

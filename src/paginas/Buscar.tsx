@@ -1,9 +1,11 @@
 // Tela Buscar: fala em cima e o palco da rua de ponta a ponta embaixo.
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Rua } from '../componentes/Rua'
+import { SetasDaRua } from '../componentes/SetasDaRua'
 import { api, ErroApi } from '../lib/api'
 import {
+  camposVazios,
   CHAVE_ULTIMA_BUSCA,
   escolherPrimeira,
   guardarUltimaBusca,
@@ -29,15 +31,17 @@ type Perfil = {
 type Fase =
   | { tipo: 'pronta' }
   | { tipo: 'procurando'; cidade: string; devagar: boolean }
-  | { tipo: 'achou'; leads: Lead[]; atual: string; cidade: string; aviso?: string }
-  | { tipo: 'nada'; cidade: string }
+  | { tipo: 'achou'; leads: Lead[]; atual: string; andou: boolean; cidade: string; aviso?: string }
+  | { tipo: 'nada'; ramo: string; cidade: string }
   | { tipo: 'falhou'; mensagem: string }
 
-type CampoFoco = 'oferta' | 'nome' | 'ramo' | 'cidade'
+type CampoFoco = 'oferta' | 'nome' | 'nicho' | 'cidade'
+const ORDEM_FOCO: CampoFoco[] = ['oferta', 'nome', 'nicho', 'cidade']
 
 const DURACAO_MINIMA_PROCURANDO = 1200
 const AVISO_DEMORA_MS = 20_000
 const ERRO_REDE = 'Não consegui falar com o LeadRanker. Confira sua internet e tente de novo.'
+const comoErroApi = (erro: unknown) => (erro instanceof ErroApi ? erro : new ErroApi(0, 'rede', ERRO_REDE))
 
 function lerTextoGuardado(): string | null {
   try {
@@ -53,6 +57,31 @@ function gravarTextoGuardado(texto: string) {
   } catch {
     // Sem acesso ao localStorage: a busca segue funcionando na sessão atual.
   }
+}
+
+const contarEmpresas = (quantas: number, cidade: string) =>
+  `Achei ${quantas === 1 ? '1 empresa' : `${quantas} empresas`} em ${cidade}.`
+
+/** Rótulo, campo e uma linha embaixo: o erro, se houver, ou a dica. */
+function Campo({ id, rotulo, dica, erro, largo, children }: {
+  id: string
+  rotulo: string
+  dica?: string
+  erro?: string
+  largo?: boolean
+  children: ReactNode
+}) {
+  return (
+    <div className={largo ? 'buscar-campo buscar-campo-largo' : 'buscar-campo'}>
+      <label htmlFor={id} className="buscar-rotulo">{rotulo}</label>
+      {children}
+      {erro ? (
+        <p id={`${id}-nota`} role="alert" className="buscar-erro">{erro}</p>
+      ) : dica ? (
+        <p id={`${id}-nota`} className="buscar-dica">{dica}</p>
+      ) : null}
+    </div>
+  )
 }
 
 export function Buscar({ anonimo = false, nomeDoLogin = '' }: { anonimo?: boolean; nomeDoLogin?: string }) {
@@ -80,11 +109,15 @@ export function Buscar({ anonimo = false, nomeDoLogin = '' }: { anonimo?: boolea
   const timers = useRef<Set<ReturnType<typeof setTimeout>>>(new Set())
   const focarCampo = useRef<CampoFoco | null>(null)
 
-  const campoOferta = useRef<HTMLInputElement>(null)
-  const campoNome = useRef<HTMLInputElement>(null)
-  const campoRamo = useRef<HTMLInputElement>(null)
-  const campoCidade = useRef<HTMLInputElement>(null)
-  const tituloAchou = useRef<HTMLHeadingElement>(null)
+  const campos = {
+    oferta: useRef<HTMLInputElement>(null),
+    nome: useRef<HTMLInputElement>(null),
+    nicho: useRef<HTMLInputElement>(null),
+    cidade: useRef<HTMLInputElement>(null),
+  }
+  const camposRef = useRef(campos)
+  const botaoBuscar = useRef<HTMLButtonElement>(null)
+  const titulo = useRef<HTMLHeadingElement>(null)
 
   function agendar(acao: () => void, ms: number) {
     const id = setTimeout(() => {
@@ -133,21 +166,22 @@ export function Buscar({ anonimo = false, nomeDoLogin = '' }: { anonimo?: boolea
     }
   }, [anonimo, iniciais.tinhaGuardada])
 
+  // A busca trava os campos e o foco se perde: quando ela termina, ele vai para onde a pessoa continua.
   useEffect(() => {
-    if (fase.tipo === 'achou') {
-      tituloAchou.current?.focus()
-      return
-    }
-    if (fase.tipo !== 'pronta' || !focarCampo.current) return
     const alvo = focarCampo.current
     focarCampo.current = null
-    const campos: Record<CampoFoco, HTMLInputElement | null> = {
-      oferta: campoOferta.current,
-      nome: campoNome.current,
-      ramo: campoRamo.current,
-      cidade: campoCidade.current,
+    if (alvo) {
+      camposRef.current[alvo].current?.focus()
+    } else if (fase.tipo === 'achou') {
+      titulo.current?.focus()
+    } else if (fase.tipo === 'falhou') {
+      botaoBuscar.current?.focus()
+    } else if (fase.tipo === 'nada') {
+      // No celular o teclado subiria na frente da explicação.
+      if (!window.matchMedia('(pointer: fine)').matches) return titulo.current?.focus()
+      camposRef.current.nicho.current?.focus()
+      camposRef.current.nicho.current?.select()
     }
-    campos[alvo]?.focus()
   }, [fase.tipo, erros])
 
   const pedeOferta = perfil !== null && !perfil.oferta.trim()
@@ -155,143 +189,144 @@ export function Buscar({ anonimo = false, nomeDoLogin = '' }: { anonimo?: boolea
   const ofertaDoPerfil = perfil?.oferta.trim().replace(/\.+$/, '') ?? ''
   const travado = fase.tipo === 'procurando' || salvandoPerfil
 
-  async function executarBusca() {
-    if (enviando.current) return
-    enviando.current = true
-    setErros({})
+  function mostrarErros(novos: Record<string, string>) {
+    focarCampo.current = ORDEM_FOCO.find((campo) => novos[campo]) ?? null
+    setErros(novos)
+  }
 
+  function limparErro(campo: string) {
+    setErros((atuais) => {
+      if (!atuais[campo]) return atuais
+      const { [campo]: _, ...resto } = atuais
+      return resto
+    })
+  }
+
+  /** Garante nome e oferta no perfil antes de buscar. Devolve se pode seguir. */
+  async function completarPerfil(): Promise<boolean> {
+    setSalvandoPerfil(true)
     try {
-      let perfilAtual = perfil
-      if (!perfilAtual) {
-        setSalvandoPerfil(true)
-        try {
-          const r = await api<{ perfil: Perfil }>('GET', '/perfil')
-          if (!vivo.current) return
-          perfilAtual = r.perfil
-          setPerfil(r.perfil)
-        } catch (err) {
-          if (!vivo.current) return
-          const erro = err instanceof ErroApi ? err : new ErroApi(0, 'rede', ERRO_REDE)
-          setFase({ tipo: 'falhou', mensagem: erro.message })
-          return
-        } finally {
-          if (vivo.current) setSalvandoPerfil(false)
-        }
+      const atual = perfil ?? (await api<{ perfil: Perfil }>('GET', '/perfil')).perfil
+      if (!vivo.current) return false
+      setPerfil(atual)
+
+      const nomeFinal = atual.nome.trim() || nomeDoLogin.trim() || nome.trim()
+      const ofertaFinal = atual.oferta.trim() || oferta.trim()
+      const vazios = camposVazios({ oferta: ofertaFinal, nome: nomeFinal })
+      if (Object.keys(vazios).length > 0) {
+        mostrarErros(vazios)
+        return false
       }
+      if (atual.nome.trim() && atual.oferta.trim()) return true
 
-      const faltaOferta = !perfilAtual.oferta.trim()
-      const faltaNome = !perfilAtual.nome.trim()
-
-      if (faltaOferta || faltaNome) {
-        setSalvandoPerfil(true)
-        try {
-          const salvo = await api<{ perfil: Perfil }>('PUT', '/perfil', {
-            nome: faltaNome ? (nomeDoLogin.trim() || nome.trim()) : perfilAtual.nome,
-            empresa: perfilAtual.empresa,
-            oferta: faltaOferta ? oferta.trim() : perfilAtual.oferta,
-            cidade: perfilAtual.cidade.trim() || cidade.trim(),
-            exemplosTexto: perfilAtual.exemplosTexto,
-          })
-          if (!vivo.current) return
-          setPerfil(salvo.perfil)
-        } catch (err) {
-          if (!vivo.current) return
-          const erro = err instanceof ErroApi ? err : new ErroApi(0, 'rede', ERRO_REDE)
-          if (erro.campos && (erro.campos.oferta || erro.campos.nome)) {
-            focarCampo.current = erro.campos.oferta ? 'oferta' : 'nome'
-            setErros(erro.campos)
-            setFase({ tipo: 'pronta' })
-          } else {
-            setFase({ tipo: 'falhou', mensagem: erro.message })
-          }
-          return
-        } finally {
-          if (vivo.current) setSalvandoPerfil(false)
-        }
-      }
-
-      const cidadeLimpa = cidade.trim()
-      const ramoLimpo = ramo.trim()
-      const inicio = Date.now()
-
-      setFase({ tipo: 'procurando', cidade: cidadeLimpa, devagar: false })
-      const timerDevagar = agendar(() => {
-        if (vivo.current) {
-          setFase((atual) => (atual.tipo === 'procurando' ? { ...atual, devagar: true } : atual))
-        }
-      }, AVISO_DEMORA_MS)
-
-      try {
-        const resposta = await api<{ leads: Lead[]; aviso?: string }>('POST', '/buscas', {
-          cidade: cidadeLimpa,
-          nicho: ramoLimpo,
-          quantidade,
-        })
-        cancelarTimer(timerDevagar)
-
-        const restante = DURACAO_MINIMA_PROCURANDO - (Date.now() - inicio)
-        if (restante > 0 && vivo.current) await esperar(restante)
-        if (!vivo.current) return
-
-        gravarTextoGuardado(guardarUltimaBusca({ ramo: ramoLimpo, cidade: cidadeLimpa, quantidade }))
-        setExemplo(false)
-
-        if (resposta.leads.length === 0) {
-          setFase({ tipo: 'nada', cidade: cidadeLimpa })
-          return
-        }
-
-        const ordenados = ordenarPorNota(resposta.leads)
-        const primeira = escolherPrimeira(ordenados)!
-        setTotalEmpresas((atual) => Math.max(atual ?? 0, ordenados.length))
-        setFase({
-          tipo: 'achou',
-          leads: ordenados,
-          atual: primeira.id,
-          cidade: cidadeLimpa,
-          aviso: resposta.aviso,
-        })
-      } catch (err) {
-        cancelarTimer(timerDevagar)
-
-        const restante = DURACAO_MINIMA_PROCURANDO - (Date.now() - inicio)
-        if (restante > 0 && vivo.current) await esperar(restante)
-        if (!vivo.current) return
-
-        const erro = err instanceof ErroApi ? err : new ErroApi(0, 'rede', ERRO_REDE)
-        if (erro.codigo === 'cidade_nao_encontrada') {
-          focarCampo.current = 'cidade'
-          setErros({ cidade: erro.message })
-          setFase({ tipo: 'pronta' })
-          return
-        }
-        if (erro.campos && (erro.campos.cidade || erro.campos.nicho || erro.campos.quantidade)) {
-          focarCampo.current = erro.campos.nicho ? 'ramo' : erro.campos.cidade ? 'cidade' : null
-          setErros(erro.campos)
-          setFase({ tipo: 'pronta' })
-          return
-        }
+      const salvo = await api<{ perfil: Perfil }>('PUT', '/perfil', { ...atual, nome: nomeFinal, oferta: ofertaFinal })
+      if (!vivo.current) return false
+      setPerfil(salvo.perfil)
+      return true
+    } catch (e) {
+      if (!vivo.current) return false
+      const erro = comoErroApi(e)
+      if (erro.campos?.oferta || erro.campos?.nome) {
+        setFase({ tipo: 'pronta' })
+        mostrarErros(erro.campos)
+      } else {
         setFase({ tipo: 'falhou', mensagem: erro.message })
       }
+      return false
+    } finally {
+      if (vivo.current) setSalvandoPerfil(false)
+    }
+  }
+
+  async function procurar() {
+    const cidadeLimpa = cidade.trim()
+    const ramoLimpo = ramo.trim()
+    const inicio = Date.now()
+
+    setFase({ tipo: 'procurando', cidade: cidadeLimpa, devagar: false })
+    const timerDevagar = agendar(() => {
+      setFase((atual) => (atual.tipo === 'procurando' ? { ...atual, devagar: true } : atual))
+    }, AVISO_DEMORA_MS)
+
+    let resposta: { leads: Lead[]; aviso?: string } | ErroApi
+    try {
+      resposta = await api<{ leads: Lead[]; aviso?: string }>('POST', '/buscas', {
+        cidade: cidadeLimpa,
+        nicho: ramoLimpo,
+        quantidade,
+      })
+    } catch (e) {
+      resposta = comoErroApi(e)
+    }
+    cancelarTimer(timerDevagar)
+    // Fica guardada mesmo se a pessoa já foi para outra tela: as empresas entraram na conta dela.
+    if (!(resposta instanceof ErroApi)) {
+      gravarTextoGuardado(guardarUltimaBusca({ ramo: ramoLimpo, cidade: cidadeLimpa, quantidade }))
+    }
+    if (!vivo.current) return
+    // Resposta rápida demais: segura um instante para a rua não piscar.
+    const restante = DURACAO_MINIMA_PROCURANDO - (Date.now() - inicio)
+    if (restante > 0) await esperar(restante)
+    if (!vivo.current) return
+
+    if (resposta instanceof ErroApi) {
+      const errosDosCampos = resposta.codigo === 'cidade_nao_encontrada' ? { cidade: resposta.message } : resposta.campos
+      if (errosDosCampos && (errosDosCampos.cidade || errosDosCampos.nicho || errosDosCampos.quantidade)) {
+        setFase({ tipo: 'pronta' })
+        mostrarErros(errosDosCampos)
+      } else {
+        setFase({ tipo: 'falhou', mensagem: resposta.message })
+      }
+      return
+    }
+
+    setExemplo(false)
+    const ordenados = ordenarPorNota(resposta.leads)
+    const primeira = escolherPrimeira(ordenados)
+    if (!primeira) {
+      setFase({ tipo: 'nada', ramo: ramoLimpo, cidade: cidadeLimpa })
+      return
+    }
+    setTotalEmpresas((atual) => Math.max(atual ?? 0, ordenados.length))
+    setFase({
+      tipo: 'achou',
+      leads: ordenados,
+      atual: primeira.id,
+      andou: false,
+      cidade: cidadeLimpa,
+      aviso: resposta.aviso,
+    })
+  }
+
+  async function aoSubmeter(evento: FormEvent) {
+    evento.preventDefault()
+    if (enviando.current) return
+    const vazios = camposVazios({
+      oferta: pedeOferta ? oferta : undefined,
+      nome: pedeNome ? nome : undefined,
+      nicho: ramo,
+      cidade,
+    })
+    if (Object.keys(vazios).length > 0) return mostrarErros(vazios)
+
+    enviando.current = true
+    setErros({})
+    try {
+      if (await completarPerfil()) await procurar()
     } finally {
       enviando.current = false
     }
   }
 
-  function aoSubmeter(evento: FormEvent) {
-    evento.preventDefault()
-    void executarBusca()
-  }
-
   function escolherSugestao(sugestao: string) {
     setRamo(sugestao)
     setExemplo(false)
-    if (erros.nicho) setErros(({ nicho: _nicho, ...resto }) => resto)
-    if (!cidade.trim()) campoCidade.current?.focus()
+    limparErro('nicho')
+    if (!cidade.trim()) campos.cidade.current?.focus()
   }
 
   function buscarDeNovo() {
-    focarCampo.current = 'ramo'
+    focarCampo.current = 'nicho'
     setErros({})
     setFase({ tipo: 'pronta' })
   }
@@ -300,7 +335,7 @@ export function Buscar({ anonimo = false, nomeDoLogin = '' }: { anonimo?: boolea
     setFase((atual) => {
       if (atual.tipo !== 'achou' || atual.atual === id) return atual
       if (!atual.leads.some((lead) => lead.id === id)) return atual
-      return { ...atual, atual: id }
+      return { ...atual, atual: id, andou: true }
     })
   }, [])
 
@@ -317,159 +352,201 @@ export function Buscar({ anonimo = false, nomeDoLogin = '' }: { anonimo?: boolea
     return { tipo: 'digitando', ramo, cidade }
   }, [fase, ramo, cidade])
 
-  const mostraFormulario = fase.tipo === 'pronta' || fase.tipo === 'procurando'
+  const indice = fase.tipo === 'achou' ? Math.max(0, fase.leads.findIndex((lead) => lead.id === fase.atual)) : 0
+  const empresa = fase.tipo === 'achou' ? fase.leads[indice] : undefined
   const ramoComparavel = ramo.trim().toLocaleLowerCase('pt-BR')
+
+  /** O que o leitor de tela fala quando a busca muda de fase. */
+  const anuncio =
+    fase.tipo === 'procurando'
+      ? fase.devagar ? 'Está demorando mais que o normal. Continuo tentando.' : `Procurando em ${fase.cidade}.`
+      : fase.tipo === 'achou' && empresa
+        ? fase.andou
+          ? `${empresa.nome}, nota ${empresa.nota}. ${indice + 1} de ${fase.leads.length}.`
+          : contarEmpresas(fase.leads.length, fase.cidade)
+        : fase.tipo === 'nada'
+          ? `Não achei nada em ${fase.cidade}.`
+          : fase.tipo === 'falhou'
+            ? `A busca não terminou. ${fase.mensagem}`
+            : ''
+
+  const ligar = (campo: string, temDica = false) => ({
+    id: `${idBase}-${campo}`,
+    'aria-invalid': Boolean(erros[campo]) || undefined,
+    'aria-describedby': erros[campo] || temDica ? `${idBase}-${campo}-nota` : undefined,
+    disabled: travado,
+    className: 'campo',
+  })
 
   return (
     <div className="buscar">
+      <p role="status" className="sr-only">{anuncio}</p>
+
       <section className="buscar-fala">
-        {mostraFormulario && (
+        {fase.tipo === 'achou' && empresa ? (
           <>
-            {fase.tipo === 'pronta' ? (
-              <>
-                <h1 className="buscar-titulo">Com quem você quer falar?</h1>
-                {totalEmpresas === 0 && (
-                  <p className="buscar-apoio">
-                    Eu procuro no mapa, dou uma nota para cada empresa e escrevo a mensagem. Você só manda.
-                  </p>
-                )}
-                {(ofertaDoPerfil || exemplo) && (
-                  <div className="buscar-contexto">
-                    {ofertaDoPerfil && (
-                      <p>
-                        Você vende: <strong>{ofertaDoPerfil}</strong>.{' '}
-                        <Link to="/perfil" className="alvo-link underline">Mudar</Link>
-                      </p>
-                    )}
-                    {exemplo && <p role="status">Exemplo já preenchido. É só buscar.</p>}
-                  </div>
-                )}
-              </>
-            ) : (
-              <>
-                <h1 className="buscar-titulo">
-                  {fase.cidade ? `Procurando em ${fase.cidade}…` : 'Procurando no mapa…'}
-                </h1>
-                <p role="status" className="buscar-apoio">
+            <div className="buscar-topo-achou">
+              <p className="buscar-apoio">{contarEmpresas(fase.leads.length, fase.cidade)}</p>
+              <button type="button" onClick={buscarDeNovo} className="botao">
+                Buscar de novo
+              </button>
+            </div>
+
+            {fase.aviso && <p className="buscar-aviso">{fase.aviso}</p>}
+
+            <div key={empresa.id} className="buscar-legenda">
+              <h1 ref={titulo} tabIndex={-1} className="buscar-titulo">{empresa.nome}</h1>
+              <div className="buscar-nota">
+                <span className="plaquinha" data-classificacao={empresa.classificacao} aria-hidden="true">
+                  {empresa.nota}
+                </span>
+                <p className="buscar-motivo">
+                  <strong className="buscar-conselho">
+                    Nota {empresa.nota}. {NOME_CLASSIFICACAO[empresa.classificacao]}, {CONSELHO[empresa.classificacao]}.
+                  </strong>{' '}
+                  {motivoCurto(empresa)}
+                </p>
+              </div>
+            </div>
+
+            <div className="buscar-acoes">
+              <Link
+                to={`/leads?lead=${encodeURIComponent(empresa.id)}`}
+                state={empresa.mensagem.trim() ? undefined : { escrever: true }}
+                className="botao-principal"
+              >
+                {empresa.mensagem.trim() ? 'Ver a mensagem' : 'Escrever a mensagem'}
+              </Link>
+              <Link to="/leads" className="botao">Ver todas</Link>
+              <span className="buscar-posicao">{indice + 1} de {fase.leads.length}</span>
+            </div>
+          </>
+        ) : (
+          <>
+            <h1 ref={titulo} tabIndex={-1} className="buscar-titulo">
+              {fase.tipo === 'procurando'
+                ? `Procurando em ${fase.cidade}…`
+                : fase.tipo === 'nada'
+                  ? `Não achei nada em ${fase.cidade}.`
+                  : fase.tipo === 'falhou'
+                    ? 'A busca não terminou.'
+                    : 'Com quem você quer falar?'}
+            </h1>
+
+            <div className="buscar-contexto">
+              {fase.tipo === 'procurando' ? (
+                <p>
                   {fase.devagar
                     ? 'Está demorando mais que o normal. Continuo tentando.'
                     : 'O mapa costuma responder em 5 a 30 segundos.'}
                 </p>
-              </>
-            )}
+              ) : fase.tipo === 'nada' ? (
+                <p>
+                  No mapa, <strong>{fase.ramo}</strong> pode ter outro nome. Tente uma palavra parecida ou uma cidade vizinha.
+                </p>
+              ) : fase.tipo === 'falhou' ? (
+                <p>{fase.mensagem} O que você digitou continua aqui.</p>
+              ) : (
+                <>
+                  {totalEmpresas === 0 && (
+                    <p>Eu procuro no mapa, dou uma nota para cada empresa e escrevo a mensagem. Você só manda.</p>
+                  )}
+                  {ofertaDoPerfil && (
+                    <p>
+                      Você vende: <strong>{ofertaDoPerfil}</strong>.{' '}
+                      <Link to="/perfil" className="alvo-link underline">Mudar</Link>
+                    </p>
+                  )}
+                  {exemplo && <p>Exemplo já preenchido. É só buscar.</p>}
+                </>
+              )}
+            </div>
 
             <form onSubmit={aoSubmeter} className="buscar-form" noValidate>
               {(pedeOferta || pedeNome) && (
                 <div className="buscar-perfil">
                   {pedeOferta && (
-                    <label className="buscar-campo">
-                      <span className="buscar-rotulo">O que você vende?</span>
+                    <Campo
+                      id={`${idBase}-oferta`}
+                      rotulo="O que você vende?"
+                      dica="Uso isso na nota e na mensagem."
+                      erro={erros.oferta}
+                    >
                       <input
-                        ref={campoOferta}
+                        ref={campos.oferta}
+                        {...ligar('oferta', true)}
                         value={oferta}
-                        disabled={travado}
+                        maxLength={120}
                         onChange={(e) => {
                           setOferta(e.target.value)
-                          if (erros.oferta) setErros(({ oferta: _o, ...resto }) => resto)
+                          limparErro('oferta')
                         }}
-                        aria-invalid={Boolean(erros.oferta) || undefined}
-                        aria-describedby={`${idBase}-oferta`}
-                        className="campo"
                       />
-                      {erros.oferta ? (
-                        <span id={`${idBase}-oferta`} role="alert" className="buscar-erro">{erros.oferta}</span>
-                      ) : (
-                        <span id={`${idBase}-oferta`} className="buscar-dica">Uso isso na nota e na mensagem.</span>
-                      )}
-                    </label>
+                    </Campo>
                   )}
-
                   {pedeNome && (
-                    <label className="buscar-campo">
-                      <span className="buscar-rotulo">Seu nome</span>
+                    <Campo id={`${idBase}-nome`} rotulo="Seu nome" erro={erros.nome}>
                       <input
-                        ref={campoNome}
+                        ref={campos.nome}
+                        {...ligar('nome')}
                         value={nome}
-                        disabled={travado}
+                        autoComplete="given-name"
                         onChange={(e) => {
                           setNome(e.target.value)
-                          if (erros.nome) setErros(({ nome: _n, ...resto }) => resto)
+                          limparErro('nome')
                         }}
-                        aria-invalid={Boolean(erros.nome) || undefined}
-                        aria-describedby={erros.nome ? `${idBase}-nome` : undefined}
-                        className="campo"
                       />
-                      {erros.nome && (
-                        <span id={`${idBase}-nome`} role="alert" className="buscar-erro">{erros.nome}</span>
-                      )}
-                    </label>
+                    </Campo>
                   )}
                 </div>
               )}
 
               <div className="buscar-grade">
-                <label className="buscar-campo buscar-campo-largo">
-                  <span className="buscar-rotulo">Que tipo de empresa?</span>
+                <Campo id={`${idBase}-nicho`} rotulo="Que tipo de empresa?" erro={erros.nicho} largo>
                   <input
-                    ref={campoRamo}
+                    ref={campos.nicho}
+                    {...ligar('nicho')}
                     value={ramo}
-                    disabled={travado}
+                    maxLength={60}
                     onChange={(e) => {
                       setRamo(e.target.value)
                       setExemplo(false)
-                      if (erros.nicho) setErros(({ nicho: _nicho, ...resto }) => resto)
+                      limparErro('nicho')
                     }}
-                    aria-invalid={Boolean(erros.nicho) || undefined}
-                    aria-describedby={erros.nicho ? `${idBase}-nicho` : undefined}
-                    className="campo"
                   />
-                  {erros.nicho && (
-                    <span id={`${idBase}-nicho`} role="alert" className="buscar-erro">{erros.nicho}</span>
-                  )}
-                </label>
+                </Campo>
 
-                <label className="buscar-campo">
-                  <span className="buscar-rotulo">Em qual cidade?</span>
+                <Campo id={`${idBase}-cidade`} rotulo="Em qual cidade?" erro={erros.cidade}>
                   <input
-                    ref={campoCidade}
+                    ref={campos.cidade}
+                    {...ligar('cidade')}
                     value={cidade}
-                    disabled={travado}
                     onChange={(e) => {
                       editouCidade.current = true
                       setCidade(e.target.value)
                       setExemplo(false)
-                      if (erros.cidade) setErros(({ cidade: _cidade, ...resto }) => resto)
+                      limparErro('cidade')
                     }}
-                    aria-invalid={Boolean(erros.cidade) || undefined}
-                    aria-describedby={erros.cidade ? `${idBase}-cidade` : undefined}
-                    className="campo"
                   />
-                  {erros.cidade && (
-                    <span id={`${idBase}-cidade`} role="alert" className="buscar-erro">{erros.cidade}</span>
-                  )}
-                </label>
+                </Campo>
 
-                <label className="buscar-campo">
-                  <span className="buscar-rotulo">Quantas?</span>
+                <Campo id={`${idBase}-quantidade`} rotulo="Quantas?" erro={erros.quantidade}>
                   <select
+                    {...ligar('quantidade')}
                     value={quantidade}
-                    disabled={travado}
-                    onChange={(e) => setQuantidade(Number(e.target.value) as Quantidade)}
-                    aria-invalid={Boolean(erros.quantidade) || undefined}
-                    aria-describedby={erros.quantidade ? `${idBase}-quantidade` : undefined}
-                    className="campo"
+                    onChange={(e) => {
+                      setQuantidade(Number(e.target.value) as Quantidade)
+                      limparErro('quantidade')
+                    }}
                   >
                     {QUANTIDADES.map((opcao) => (
                       <option key={opcao} value={opcao}>{opcao}</option>
                     ))}
                   </select>
-                  {erros.quantidade && (
-                    <span id={`${idBase}-quantidade`} role="alert" className="buscar-erro">{erros.quantidade}</span>
-                  )}
-                </label>
+                </Campo>
 
-                <button type="submit" disabled={travado} className="botao-principal buscar-enviar">
-                  Buscar empresas
+                <button ref={botaoBuscar} type="submit" disabled={travado} className="botao-principal buscar-enviar">
+                  {fase.tipo === 'falhou' ? 'Tentar de novo' : 'Buscar empresas'}
                 </button>
               </div>
             </form>
@@ -490,135 +567,13 @@ export function Buscar({ anonimo = false, nomeDoLogin = '' }: { anonimo?: boolea
             </div>
           </>
         )}
-
-        {fase.tipo === 'achou' && (() => {
-          const indice = Math.max(0, fase.leads.findIndex((lead) => lead.id === fase.atual))
-          const empresa = fase.leads[indice]
-          const motivo = motivoCurto(empresa)
-          const temMensagem = Boolean(empresa.mensagem.trim())
-          const anterior = fase.leads[indice - 1]
-          const proxima = fase.leads[indice + 1]
-
-          return (
-            <>
-              <div className="buscar-topo-achou">
-                <p role="status" className="buscar-apoio">
-                  {fase.leads.length === 1
-                    ? `Achei 1 empresa em ${fase.cidade}.`
-                    : `Achei ${fase.leads.length} empresas em ${fase.cidade}.`}
-                </p>
-                <button type="button" onClick={buscarDeNovo} className="botao">
-                  Buscar de novo
-                </button>
-              </div>
-
-              {fase.aviso && (
-                <p role="status" className="buscar-aviso">{fase.aviso}</p>
-              )}
-
-              <div key={empresa.id} className="buscar-legenda">
-                <h1 ref={tituloAchou} tabIndex={-1} className="buscar-titulo">
-                  {empresa.nome}
-                </h1>
-                <div className="buscar-nota">
-                  <span className="plaquinha" data-classificacao={empresa.classificacao} aria-hidden="true">
-                    {empresa.nota}
-                  </span>
-                  <p className="buscar-motivo">
-                    <strong className="buscar-conselho">
-                      Nota {empresa.nota}. {NOME_CLASSIFICACAO[empresa.classificacao]}, {CONSELHO[empresa.classificacao]}.
-                    </strong>
-                    {motivo ? ` ${motivo}` : ''}
-                  </p>
-                </div>
-              </div>
-
-              <div className="buscar-acoes">
-                <Link
-                  to={`/leads?lead=${encodeURIComponent(empresa.id)}`}
-                  state={temMensagem ? undefined : { escrever: true }}
-                  className="botao-principal"
-                >
-                  {temMensagem ? 'Ver a mensagem' : 'Escrever a mensagem'}
-                </Link>
-                <Link to="/leads" className="botao">
-                  Ver todas
-                </Link>
-
-                <div className="buscar-paginacao">
-                  <button
-                    type="button"
-                    className="botao buscar-seta"
-                    aria-label="Empresa anterior"
-                    disabled={!anterior}
-                    onClick={() => anterior && escolherLoja(anterior.id)}
-                  >
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="m14.5 6.5-5.5 5.5 5.5 5.5" />
-                    </svg>
-                  </button>
-                  <span className="buscar-posicao" aria-live="polite">
-                    {indice + 1} de {fase.leads.length}
-                  </span>
-                  <button
-                    type="button"
-                    className="botao buscar-seta"
-                    aria-label="Próxima empresa"
-                    disabled={!proxima}
-                    onClick={() => proxima && escolherLoja(proxima.id)}
-                  >
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="m9.5 6.5 5.5 5.5-5.5 5.5" />
-                    </svg>
-                  </button>
-                </div>
-              </div>
-            </>
-          )
-        })()}
-
-        {fase.tipo === 'nada' && (
-          <>
-            <div role="status" className="grid gap-2">
-              <h1 className="buscar-titulo">
-                Não achei nenhuma empresa desse tipo em {fase.cidade}.
-              </h1>
-              <p className="buscar-apoio">
-                No mapa ela pode ter outro nome. Tente uma palavra parecida ou uma cidade vizinha.
-              </p>
-            </div>
-            <div className="buscar-acoes">
-              <button type="button" onClick={buscarDeNovo} className="botao-principal">
-                Buscar de novo
-              </button>
-            </div>
-          </>
-        )}
-
-        {fase.tipo === 'falhou' && (
-          <>
-            <div role="alert" className="grid gap-2">
-              <h1 className="buscar-titulo">{fase.mensagem}</h1>
-              <p className="buscar-apoio">O que você digitou continua aqui.</p>
-            </div>
-            <div className="buscar-acoes">
-              <button type="button" onClick={() => void executarBusca()} className="botao-principal">
-                Tentar de novo
-              </button>
-              <button type="button" onClick={buscarDeNovo} className="botao">
-                Buscar de novo
-              </button>
-            </div>
-          </>
-        )}
       </section>
 
       <div className="buscar-palco">
-        <Rua
-          cena={cena}
-          enquadramento="palco"
-          aoEscolher={fase.tipo === 'achou' ? escolherLoja : undefined}
-        />
+        <Rua cena={cena} enquadramento="palco" aoEscolher={fase.tipo === 'achou' ? escolherLoja : undefined} />
+        {fase.tipo === 'achou' && fase.leads.length > 1 && (
+          <SetasDaRua anterior={fase.leads[indice - 1]} proxima={fase.leads[indice + 1]} aoIr={escolherLoja} />
+        )}
       </div>
     </div>
   )

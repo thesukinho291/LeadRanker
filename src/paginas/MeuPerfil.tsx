@@ -43,7 +43,7 @@ function PreviaMensagem({ perfil, ativo }: { perfil: Perfil; ativo: keyof Perfil
   return (
     <section aria-labelledby="titulo-previa" className="min-w-0">
       <h2 id="titulo-previa" className="titulo-parte">Sua mensagem começa assim</h2>
-      <div className="balao-conversa mt-3">
+      <div className="balao balao-previa">
         <p>
           {nome && empresa ? (
             <>Oi! Aqui é <Trecho valor={nome} realcado={ativo === 'nome'} />, da <Trecho valor={empresa} realcado={ativo === 'empresa'} />. </>
@@ -65,7 +65,7 @@ function PreviaMensagem({ perfil, ativo }: { perfil: Perfil; ativo: keyof Perfil
           Posso te mostrar uma ideia?
         </p>
       </div>
-      <p className="mt-3 text-xs text-stone-500">Exemplo. A IA muda o texto para cada empresa.</p>
+      <p className="text-xs text-stone-500">Exemplo. A IA muda o texto para cada empresa.</p>
     </section>
   )
 }
@@ -149,8 +149,7 @@ export function MeuPerfil() {
   }, [local.key])
 
   function atualizarCampo(chave: keyof Perfil, valor: string) {
-    if (!perfil) return
-    setPerfil({ ...perfil, [chave]: valor })
+    setPerfil((atual) => atual && { ...atual, [chave]: valor })
     setSalvoAgora(false)
     setErroGeral('')
     if (errosCampo[chave]) {
@@ -170,7 +169,12 @@ export function MeuPerfil() {
     try {
       const r = await api<{ perfil: Perfil }>('PUT', '/perfil', perfil)
       setSalvo(r.perfil)
-      setPerfil(r.perfil)
+      // Fica o que a pessoa digitou enquanto salvava.
+      setPerfil((atual) => {
+        const junto = { ...r.perfil }
+        for (const { chave } of CAMPOS) if (atual && atual[chave] !== perfil[chave]) junto[chave] = atual[chave]
+        return junto
+      })
       setSalvoAgora(true)
     } catch (erro) {
       if (erro instanceof ErroApi) {
@@ -205,8 +209,10 @@ export function MeuPerfil() {
           <form ref={formRef} onSubmit={salvar} noValidate className="cartao min-w-0 space-y-4">
             {CAMPOS.map((c) => {
               const erro = errosCampo[c.chave]
-              const idAjuda = `${idBase}-${c.chave}-ajuda`
+              const idCampo = `${idBase}-${c.chave}`
+              const idAjuda = `${idCampo}-ajuda`
               const propsComuns = {
+                id: idCampo,
                 name: c.chave,
                 value: perfil[c.chave],
                 onChange: (e: { target: { value: string } }) => atualizarCampo(c.chave, e.target.value),
@@ -217,17 +223,17 @@ export function MeuPerfil() {
                 className: `campo mt-1 w-full ${erro ? 'campo-invalido' : ''}`,
               }
               return (
-                <label key={c.chave} className="block">
-                  <span className="text-sm font-semibold">{c.rotulo}</span>
+                <div key={c.chave}>
+                  <label htmlFor={idCampo} className="text-sm font-semibold">{c.rotulo}</label>
                   {c.grande ? <textarea rows={4} {...propsComuns} /> : <input {...propsComuns} />}
-                  <span
+                  <p
                     id={idAjuda}
                     role={erro ? 'alert' : undefined}
-                    className={`mt-1 block text-xs ${erro ? 'font-medium text-red-700' : 'text-stone-500'}`}
+                    className={`mt-1 text-xs ${erro ? 'font-medium text-red-700' : 'text-stone-500'}`}
                   >
                     {erro ?? c.dica}
-                  </span>
-                </label>
+                  </p>
+                </div>
               )
             })}
 
@@ -235,7 +241,7 @@ export function MeuPerfil() {
               <button type="submit" disabled={!mudou || salvando} className="botao-principal">
                 Salvar meus dados
               </button>
-              {salvoAgora && (
+              {salvoAgora && !mudou && (
                 <span role="status" className="text-sm font-medium text-stone-700">
                   Dados salvos.
                 </span>
