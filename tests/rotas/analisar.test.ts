@@ -30,6 +30,7 @@ function montar(extra: Partial<DepsAnalise> = {}, mudancas: Lead = {}) {
   const lead: Lead = { ...leadBase, ...mudancas }
   const atualizacoes: Lead[] = []
   const repo: RepositorioLeads = {
+    contar: async () => { throw new Error('contar fora do cenário') },
     listar: async () => ({ leads: [], total: 0 }),
     pegar: async (ownerId, id) => (id === 'l1' ? { ...lead } : null),
     atualizar: async (ownerId, id, valores) => {

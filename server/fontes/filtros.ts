@@ -5,6 +5,7 @@ import { normalizarTexto } from './texto.js'
 
 const COMIDA_PRONTA = '["amenity"~"^(restaurant|fast_food)$"]'
 const MERCADOS = '["shop"~"^(supermarket|convenience|greengrocer)$"]'
+const LOJA = '["shop"]'
 
 const MAPAS: Array<[string[], string]> = [
   [['restaurante'], '["amenity"="restaurant"]'],
@@ -39,7 +40,16 @@ const MAPAS: Array<[string[], string]> = [
   [['hostel', 'albergue'], '["tourism"="hostel"]'],
   [['escola', 'colegio'], '["amenity"="school"]'],
   [['curso', 'idiomas', 'faculdade'], '["amenity"~"^(college|language_school|driving_school)$"]'],
-  [['loja', 'comercio'], '["shop"]'],
+  [['oficina', 'mecanica', 'mecanico'], '["shop"~"^(car_repair|tyres)$"]'],
+  [['borracharia'], '["shop"="tyres"]'],
+  [['floricultura'], '["shop"="florist"]'],
+  [['papelaria'], '["shop"="stationery"]'],
+  [['roupa', 'moda', 'boutique'], '["shop"~"^(clothes|boutique)$"]'],
+  [['otica'], '["shop"="optician"]'],
+  [['imobiliaria'], '["office"="estate_agent"]'],
+  [['advogado', 'advocacia'], '["office"="lawyer"]'],
+  [['contabilidade', 'contador'], '["office"="accountant"]'],
+  [['loja', 'comercio'], LOJA],
 ]
 
 function escaparRegex(s: string) {
@@ -55,7 +65,8 @@ export function filtrosPorNicho(nicho: string): string[] {
   const palavras = normalizarTexto(nicho).split(/[^a-z0-9]+/).filter(Boolean)
   const filtros = MAPAS.filter(([chaves]) => chaves.some((c) => temPalavra(palavras, c))).map(([, f]) => f)
   if (filtros.length === 0) filtros.push(`["name"~"${escaparRegex(nicho.trim())}",i]`)
-  return [...new Set(filtros)]
+  const especificos = filtros.filter((f) => f !== LOJA)
+  return [...new Set(especificos.length ? especificos : filtros)]
 }
 
 // Supermercado e atacadista quase nunca são bons leads, e às vezes aparecem marcados como
@@ -72,5 +83,5 @@ export function pareceSupermercado(tags: Record<string, string>): boolean {
 // O nicho aceita supermercado quando é o próprio mercado, quando é "loja" em geral
 // ou quando a busca é pelo nome (a pessoa pode estar procurando um mercado pelo nome).
 export function nichoAceitaSupermercado(nicho: string): boolean {
-  return filtrosPorNicho(nicho).some((f) => f === MERCADOS || f === '["shop"]' || f.startsWith('["name"'))
+  return filtrosPorNicho(nicho).some((f) => f === MERCADOS || f === LOJA || f.startsWith('["name"'))
 }

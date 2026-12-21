@@ -80,6 +80,27 @@ describe('filtrosPorNicho', () => {
   it('nicho desconhecido busca pelo nome', () => {
     expect(filtrosPorNicho('Marmoraria')).toEqual(['["name"~"Marmoraria",i]'])
   })
+  it.each([
+    ['Oficina', '["shop"~"^(car_repair|tyres)$"]'],
+    ['Mecânica', '["shop"~"^(car_repair|tyres)$"]'],
+    ['Mecânicos', '["shop"~"^(car_repair|tyres)$"]'],
+    ['Borracharia', '["shop"="tyres"]'],
+    ['Floricultura', '["shop"="florist"]'],
+    ['Papelaria', '["shop"="stationery"]'],
+    ['Loja de roupa', '["shop"~"^(clothes|boutique)$"]'],
+    ['Comércio de moda', '["shop"~"^(clothes|boutique)$"]'],
+    ['Boutiques', '["shop"~"^(clothes|boutique)$"]'],
+    ['Óticas', '["shop"="optician"]'],
+    ['Imobiliária', '["office"="estate_agent"]'],
+    ['Advogados', '["office"="lawyer"]'],
+    ['Advocacia', '["office"="lawyer"]'],
+    ['Contabilidade', '["office"="accountant"]'],
+    ['Contadores', '["office"="accountant"]'],
+    ['Loja', '["shop"]'],
+    ['Comércio', '["shop"]'],
+  ])('mapeia %s para %s', (nicho, filtro) => {
+    expect(filtrosPorNicho(nicho)).toEqual([filtro])
+  })
 })
 
 describe('pareceSupermercado', () => {

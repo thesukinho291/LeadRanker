@@ -66,6 +66,8 @@ Quando o problema é do lado do CRM (lento, fora do ar, 5xx, 429), o LeadRanker 
 
 Tudo o que as telas fazem dá para fazer pela API. Na tela API eu gero uma chave e uso no cabeçalho.
 
+`GET /api/leads/resumo` devolve o total de leads e a contagem por etapa da conta logada.
+
 ```bash
 # leads quentes
 curl "https://SEU-ENDERECO/api/leads?classificacao=quente" \

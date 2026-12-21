@@ -18,7 +18,13 @@ const autenticar = criarAutenticar({
   obterUsuario: async (t) => (t === 'jwt' ? { id: 'u1', anonimo: false } : null),
   validarChave: async () => null,
 })
-const leadsRepo: RepositorioLeads = { listar: async () => ({ leads: [], total: 0 }), pegar: async () => null, atualizar: async () => null, excluir: async () => [] }
+const leadsRepo: RepositorioLeads = {
+  contar: async () => { throw new Error('contar fora do cenário') },
+  listar: async () => ({ leads: [], total: 0 }),
+  pegar: async () => null,
+  atualizar: async () => null,
+  excluir: async () => [],
+}
 
 type Opcoes = {
   webhook?: string

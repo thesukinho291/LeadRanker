@@ -14,6 +14,7 @@ const autenticar = criarAutenticar({
 function montar(daConta: string[]) {
   const pedidos: Array<[string, string[]]> = []
   const repo: RepositorioLeads = {
+    contar: async () => { throw new Error('contar fora do cenário') },
     listar: async () => ({ leads: [], total: 0 }),
     pegar: async () => null,
     atualizar: async () => null,
