@@ -27,12 +27,16 @@ type Deps = {
 export const USER_AGENT = 'LeadRanker/2.0 (+https://github.com/thesukinho291/LeadRanker)'
 const NOMINATIM = 'https://nominatim.openstreetmap.org/search'
 const PHOTON = 'https://photon.komoot.io/api/'
-// O Overpass tem vários servidores públicos. Se o principal estiver lento ou fora do ar, tenta o próximo.
-// Somando os tempos limite (45 s) ainda cabe nos 60 s da função na Vercel.
+// O Overpass tem vários servidores públicos. Se um falhar, o próximo começa na hora. Se um só estiver
+// lento, o próximo começa junto depois de uma folga, e vale o primeiro que responder.
+// Uma rodada leva no máximo 32 s (4 de folga e 28 do segundo); com a segunda, 45 s, que cabem nos 60 s da função na Vercel.
+const FOLGA_MS = 4_000
+const LIMITE_NOVA_RODADA_MS = 8_000
+const PAUSA_NOVA_RODADA_MS = 5_000
 const SERVIDORES_OVERPASS = [
-  { url: 'https://overpass-api.de/api/interpreter', tempoMs: 12_000 },
-  { url: 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', tempoMs: 23_000 },
-  { url: 'https://overpass.kumi.systems/api/interpreter', tempoMs: 10_000 },
+  { url: 'https://overpass-api.de/api/interpreter', tempoMs: 28_000 },
+  { url: 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', tempoMs: 28_000 },
+  { url: 'https://overpass.kumi.systems/api/interpreter', tempoMs: 12_000 },
 ]
 const VALIDADE_CACHE_MS = 7 * 24 * 3600 * 1000
 const INTERVALO_NOMINATIM_MS = 1000
@@ -164,35 +168,73 @@ export class FonteOpenStreetMap implements FonteDeEmpresas {
     const area = `(${s},${o},${n},${l})`
     const blocos = filtrosPorNicho(nicho).flatMap((f) => [`node${f}${area};`, `way${f}${area};`, `relation${f}${area};`])
     const consulta = `[out:json][timeout:25];\n(\n  ${blocos.join(' ')}\n);\nout meta center ${Math.max(qtd * 5, 40)};`
-    const motivos: string[] = []
-    for (const servidor of SERVIDORES_OVERPASS) {
-      const nome = new URL(servidor.url).host
-      try {
-        const r = await this.deps.fetch(servidor.url, {
-          method: 'POST',
-          headers: { 'User-Agent': USER_AGENT, 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: `data=${encodeURIComponent(consulta)}`,
-          signal: AbortSignal.timeout(servidor.tempoMs),
-        })
-        if (!r.ok) {
-          motivos.push(`${nome} respondeu ${r.status}`)
-          continue
-        }
-        // Servidor com defeito às vezes responde 200 com uma página de erro em HTML, ou com um JSON
-        // que avisa "runtime error". Nos dois casos o resultado não serve: vai para o próximo.
-        const dados = (await r.json()) as { elements?: ElementoOsm[]; remark?: string }
-        if (dados.remark?.includes('runtime error')) {
-          motivos.push(`${nome}: ${dados.remark.slice(0, 80)}`)
-          continue
-        }
-        return dados.elements ?? []
-      } catch (erro) {
-        motivos.push(`${nome}: ${erro instanceof Error ? erro.name : String(erro)}`)
-      }
+    const inicio = this.agora()
+    try {
+      return await this.rodadaOverpass(consulta)
+    } catch (erro) {
+      // Todos recusaram depressa (estão cheios): vale uma segunda rodada, que ainda cabe no tempo da função.
+      if (this.agora() - inicio > LIMITE_NOVA_RODADA_MS) throw erro
+      await this.esperar(PAUSA_NOVA_RODADA_MS)
+      return this.rodadaOverpass(consulta)
     }
-    // Fica no log da Vercel, para saber depois por que a busca falhou.
-    console.warn('Overpass indisponível:', motivos.join('; '))
-    throw new MapaIndisponivel(motivos.join('; '))
+  }
+
+  private rodadaOverpass(consulta: string): Promise<ElementoOsm[]> {
+    const motivos: string[] = []
+    const cancelar = new AbortController()
+    return new Promise((responder, falhar) => {
+      let proximo = 0
+      let emAndamento = 0
+      let relogio: ReturnType<typeof setTimeout> | undefined
+      const chamarProximo = () => {
+        clearTimeout(relogio)
+        const servidor = SERVIDORES_OVERPASS[proximo++]
+        emAndamento++
+        if (proximo < SERVIDORES_OVERPASS.length) relogio = setTimeout(chamarProximo, FOLGA_MS)
+        this.consultarServidor(servidor, consulta, cancelar.signal).then(
+          (elementos) => {
+            if (cancelar.signal.aborted) return
+            clearTimeout(relogio)
+            cancelar.abort()
+            responder(elementos)
+          },
+          (erro: unknown) => {
+            if (cancelar.signal.aborted) return
+            emAndamento--
+            motivos.push(erro instanceof Error ? erro.message : String(erro))
+            if (proximo < SERVIDORES_OVERPASS.length) return chamarProximo()
+            if (emAndamento) return
+            // Fica no log da Vercel, para saber depois por que a busca falhou.
+            console.warn('Overpass indisponível:', motivos.join('; '))
+            falhar(new MapaIndisponivel(motivos.join('; ')))
+          },
+        )
+      }
+      chamarProximo()
+    })
+  }
+
+  private async consultarServidor(servidor: { url: string; tempoMs: number }, consulta: string, cancelado: AbortSignal): Promise<ElementoOsm[]> {
+    const nome = new URL(servidor.url).host
+    let dados: { elements?: ElementoOsm[]; remark?: string }
+    let status = 200
+    try {
+      const r = await this.deps.fetch(servidor.url, {
+        method: 'POST',
+        headers: { 'User-Agent': USER_AGENT, 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: `data=${encodeURIComponent(consulta)}`,
+        signal: AbortSignal.any([AbortSignal.timeout(servidor.tempoMs), cancelado]),
+      })
+      status = r.status
+      // Servidor com defeito às vezes responde 200 com uma página de erro em HTML, ou com um JSON
+      // que avisa "runtime error". Nos dois casos o resultado não serve: vai para o próximo.
+      dados = r.ok ? ((await r.json()) as typeof dados) : {}
+    } catch (erro) {
+      throw new Error(`${nome}: ${erro instanceof Error ? erro.name : String(erro)}`)
+    }
+    if (status < 200 || status > 299) throw new Error(`${nome} respondeu ${status}`)
+    if (dados.remark?.includes('runtime error')) throw new Error(`${nome}: ${dados.remark.slice(0, 80)}`)
+    return dados.elements ?? []
   }
 
   private montarEmpresas(elementos: ElementoOsm[]): EmpresaBruta[] {

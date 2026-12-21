@@ -7,6 +7,9 @@ const MARCAS = [
   'carrefour', 'extra', 'assai', 'atacadao', 'mcdonald', 'burger king', 'subway', 'habib',
   'pao de acucar', 'sams club', 'walmart', 'lojas americanas', 'casas bahia',
   'cacaushow', 'cacau show', 'o boticario', 'renner', 'riachuelo', 'magazine luiza',
+  // Franquias: a comunicação e o site vêm da matriz.
+  'sorridents', 'odontocompany', 'odonto company', 'orthopride', 'oral unic',
+  'cobasi', 'petland', 'smart fit', 'smartfit', 'bluefit',
 ]
 
 export function detectarRede(tags: Record<string, string>, nomesNaBusca: Map<string, number>): { rede: boolean; motivo: string } {

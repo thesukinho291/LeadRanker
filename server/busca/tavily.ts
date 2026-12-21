@@ -47,6 +47,9 @@ function siteDaEmpresa(host: string, nome: string, nicho: string, cidade: string
   return endereco.includes(nome.replaceAll(' ', '')) || proprias.some((p) => endereco.includes(p))
 }
 
+// Franquia lista os telefones de todas as unidades: mostrar dez não ajuda a escolher.
+const MAXIMO_TELEFONES = 3
+
 export async function buscarTavily(entrada: EntradaBusca): Promise<ResultadoBusca> {
   const vazio: ResultadoBusca = { sugestoes: [], textoParaIa: '' }
   const chave = process.env.TAVILY_API_KEY?.trim()
@@ -88,6 +91,7 @@ export async function buscarTavily(entrada: EntradaBusca): Promise<ResultadoBusc
       const sugerir = (campo: Sugestao['campo'], valor: string | null) => {
         if (!valor || entrada.editados?.includes(campo)) return
         if (sugestoes.some((s) => s.campo === campo && s.valor === valor)) return
+        if (campo === 'telefone' && sugestoes.filter((s) => s.campo === campo).length >= MAXIMO_TELEFONES) return
         sugestoes.push({ campo, valor, link, titulo })
       }
 

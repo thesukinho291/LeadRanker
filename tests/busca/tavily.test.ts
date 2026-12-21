@@ -40,6 +40,13 @@ describe('buscarTavily', () => {
     expect(resultado.textoParaIa).toContain(oficial.content)
   })
 
+  it('franquia com muitas unidades: sugere no máximo três telefones', async () => {
+    const unidades = [1, 2, 3, 4].map((n) => ({ title: `Padaria Exemplo unidade ${n}`, url: `https://padariaexemplo.com/${n}`, content: `Sorocaba. Ligue (15) 3232-10${n}0 ou (15) 3232-10${n}1.` }))
+    simularFetch(Response.json({ results: unidades }))
+    const { sugestoes } = await buscarTavily(empresa)
+    expect(sugestoes.filter((s) => s.campo === 'telefone').map((s) => s.valor)).toEqual(['+551532321010', '+551532321011', '+551532321020'])
+  })
+
   it('filtra fontes impróprias, nomes diferentes, URLs inseguras e telefones sem DDD', async () => {
     simularFetch(Response.json({ results: [
       { ...oficial, title: 'Outra padaria', content: 'Telefone (15) 3232-1010.' },

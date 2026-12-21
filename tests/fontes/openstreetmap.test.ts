@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FonteOpenStreetMap, CidadeNaoEncontrada, MapaIndisponivel, type CacheMapa } from '../../server/fontes/openstreetmap'
 import { filtrosPorNicho, pareceSupermercado } from '../../server/fontes/filtros'
 import type { EmpresaBruta } from '../../server/fontes/tipos'
@@ -43,6 +43,8 @@ function montar(respostas: { nominatim?: unknown; overpass?: Response }, cache =
   const fonte = new FonteOpenStreetMap({ fetch: f, cache, esperar: async (ms) => void esperas.push(ms), agora: () => 0 })
   return { fonte, chamadas, esperas, cache }
 }
+
+afterEach(() => { vi.useRealTimers() })
 
 describe('filtrosPorNicho', () => {
   it('padaria busca só padarias, não supermercado, conveniência nem açougue', () => {
@@ -230,12 +232,74 @@ describe('FonteOpenStreetMap', () => {
     expect(sinais[0]).toBeInstanceOf(AbortSignal)
   })
 
+  it('servidor principal lento: em 4 segundos o próximo começa junto, e vale quem responder primeiro', async () => {
+    vi.useFakeTimers()
+    const chamadas: { host: string; sinal?: AbortSignal | null }[] = []
+    const f = ((url: string, init?: RequestInit) => {
+      if (String(url).includes('nominatim')) return Promise.resolve(Response.json(nominatimSorocaba))
+      const host = new URL(String(url)).host
+      chamadas.push({ host, sinal: init?.signal })
+      if (host !== 'overpass-api.de') return Promise.resolve(Response.json(overpass))
+      return new Promise((_, falhar) => init!.signal!.addEventListener('abort', () => falhar(new Error('cancelado'))))
+    }) as typeof fetch
+    const fonte = new FonteOpenStreetMap({ fetch: f, cache: cacheVazio(), esperar: async () => {}, agora: () => 0 })
+    const busca = fonte.buscar('Sorocaba', 'Padaria', 10)
+    await vi.advanceTimersByTimeAsync(3_900)
+    expect(chamadas).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(200)
+    expect((await busca).length).toBeGreaterThan(0)
+    expect(chamadas).toHaveLength(2)
+    // O pedido que sobrou é cancelado, para não ocupar um servidor público à toa.
+    expect(chamadas[0].sinal?.aborted).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('servidor principal lento ainda pode ganhar quando o segundo recusa', async () => {
+    vi.useFakeTimers()
+    const f = ((url: string) => {
+      if (String(url).includes('nominatim')) return Promise.resolve(Response.json(nominatimSorocaba))
+      if (!String(url).includes('overpass-api.de')) return Promise.resolve(new Response('busy', { status: 504 }))
+      return new Promise((responder) => setTimeout(() => responder(Response.json(overpass)), 15_000))
+    }) as typeof fetch
+    const fonte = new FonteOpenStreetMap({ fetch: f, cache: cacheVazio(), esperar: async () => {}, agora: () => 0 })
+    const busca = fonte.buscar('Sorocaba', 'Padaria', 10)
+    await vi.advanceTimersByTimeAsync(15_100)
+    expect((await busca).length).toBeGreaterThan(0)
+  })
+
+  it('todos ocupados na hora: espera 5 segundos e tenta mais uma vez', async () => {
+    const esperas: number[] = []
+    let n = 0
+    const f = (async (url: string) => {
+      if (String(url).includes('nominatim')) return Response.json(nominatimSorocaba)
+      return ++n <= 3 ? new Response('busy', { status: 504 }) : Response.json(overpass)
+    }) as typeof fetch
+    const fonte = new FonteOpenStreetMap({ fetch: f, cache: cacheVazio(), esperar: async (ms) => void esperas.push(ms), agora: () => 0 })
+    expect((await fonte.buscar('Sorocaba', 'Padaria', 10)).length).toBeGreaterThan(0)
+    expect(esperas).toContain(5_000)
+    expect(n).toBe(4)
+  })
+
+  it('primeira rodada demorada não ganha outra, para caber no tempo da função', async () => {
+    let relogio = 0, n = 0
+    const f = (async (url: string) => {
+      if (String(url).includes('nominatim')) return Response.json(nominatimSorocaba)
+      n++
+      relogio += 6_000
+      return new Response('busy', { status: 504 })
+    }) as typeof fetch
+    const fonte = new FonteOpenStreetMap({ fetch: f, cache: cacheVazio(), esperar: async () => {}, agora: () => relogio })
+    await expect(fonte.buscar('Sorocaba', 'Padaria', 10)).rejects.toBeInstanceOf(MapaIndisponivel)
+    expect(n).toBe(3)
+  })
+
   it('todos os servidores do Overpass falhando: MapaIndisponivel com o motivo de cada um', async () => {
     const { fonte, chamadas } = montar({ overpass: new Response('busy', { status: 429 }) })
     const erro = await fonte.buscar('Sorocaba', 'Padaria', 10).catch((e) => e)
     expect(erro).toBeInstanceOf(MapaIndisponivel)
     expect(String(erro.message)).toContain('429')
-    expect(chamadas.filter((c) => !c.url.includes('nominatim')).length).toBe(3)
+    // Duas rodadas, e para: não fica insistindo em servidor público.
+    expect(chamadas.filter((c) => !c.url.includes('nominatim')).length).toBe(6)
   })
 
   it('mesmo nome 3 vezes na busca vira rede', async () => {
@@ -244,6 +308,13 @@ describe('FonteOpenStreetMap', () => {
     const reais = r.filter((e) => e.nome === 'Padaria Real')
     expect(reais).toHaveLength(3)
     expect(reais.every((e) => e.rede && e.motivoRede === 'nome aparece 3 vezes nesta busca')).toBe(true)
+  })
+
+  it('franquia conhecida vira rede, e clínica de nome parecido não', async () => {
+    const nomes = ['Sorridents', 'Odonto Company', 'Orthopride Centro', 'SorriClinic Odontologia', 'Odonto Manchester']
+    const { fonte } = montar({ overpass: Response.json({ elements: nomes.map((name, i) => elemento(i + 1, { name })) }) })
+    const r = await fonte.buscar('Sorocaba', 'Dentista', 10)
+    expect(r.filter((e) => e.rede).map((e) => e.nome).sort()).toEqual(['Odonto Company', 'Orthopride Centro', 'Sorridents'])
   })
 
   it('marca conhecida vira rede', async () => {
