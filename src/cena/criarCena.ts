@@ -29,8 +29,8 @@ export function criarCena(canvas:HTMLCanvasElement){
     if(!ativo||perda||fim)return
     p=reduz.matches||Math.abs(meta-p)<.0001?meta:p+(meta-p)*.14
     camera(c, p)
-    const borda=36*Math.min(T.MathUtils.smoothstep(p, 0, .2), 1-T.MathUtils.smoothstep(p, .8, 1))
-    canvas.style.maskImage=c.aspect>1.15&&borda>0?'linear-gradient(to right, transparent '+borda+'%, black '+(borda+6)+'%)':mascara
+    const borda=28*Math.min(T.MathUtils.smoothstep(p, 0, .2), 1-T.MathUtils.smoothstep(p, .8, 1))
+    canvas.style.maskImage=c.aspect>1.15&&borda>0?'linear-gradient(to right, transparent '+borda+'%, black '+(borda+18)+'%)':mascara
     const f=T.MathUtils.smoothstep(p, .07, .22)
     notas.forEach(g=>{
       g.rotation.z=reduz.matches?0:.12*Math.sin(f*11)*(1-f)**2

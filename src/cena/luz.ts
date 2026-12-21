@@ -5,20 +5,20 @@ import {cal} from './formas'
 export function luz(scene:T.Scene, r:T.WebGLRenderer){
   scene.background=new T.Color(cal)
   r.toneMapping=T.ACESFilmicToneMapping
-  r.toneMappingExposure=1.05
+  r.toneMappingExposure=.84
   function estudio(){
     const sala=new RoomEnvironment()
     const filtro=new T.PMREMGenerator(r)
     const mapa=filtro.fromScene(sala, .05)
     scene.environment=mapa.texture
-    scene.environmentIntensity=.47
+    scene.environmentIntensity=.42
     sala.dispose()
     filtro.dispose()
     return mapa
   }
   let mapa=estudio()
-  const sol=new T.DirectionalLight(0xffebd1, 3.55)
-  sol.position.set(-12, 11, 8)
+  const sol=new T.DirectionalLight(0xffe6c4, 4.3)
+  sol.position.set(-13, 11.5, 5)
   sol.castShadow=true
   sol.shadow.mapSize.set(2048, 2048)
   Object.assign(sol.shadow.camera,{
@@ -32,7 +32,7 @@ export function luz(scene:T.Scene, r:T.WebGLRenderer){
   sol.shadow.normalBias=.021
   sol.shadow.bias=-.00012
   sol.shadow.radius=5
-  const piso=new T.Mesh(new T.PlaneGeometry(100, 100), new T.ShadowMaterial({opacity:.13}))
+  const piso=new T.Mesh(new T.PlaneGeometry(100, 100), new T.ShadowMaterial({opacity:.16}))
   piso.position.y=-.456
   piso.rotation.x=-Math.PI/2
   piso.receiveShadow=true
