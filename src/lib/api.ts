@@ -12,6 +12,8 @@ export class ErroApi extends Error {
   }
 }
 
+const SEM_CONEXAO = 'Não consegui falar com o LeadRanker. Confira sua internet e tente de novo.'
+
 export async function api<T>(metodo: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', caminho: string, corpo?: unknown): Promise<T> {
   const { data } = await supabase.auth.getSession()
   const token = data.session?.access_token
@@ -22,11 +24,13 @@ export async function api<T>(metodo: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
       ...(corpo !== undefined ? { 'Content-Type': 'application/json' } : {}),
     },
     body: corpo !== undefined ? JSON.stringify(corpo) : undefined,
+  }).catch(() => {
+    throw new ErroApi(0, 'rede', SEM_CONEXAO)
   })
   const json = await r.json().catch(() => null)
   if (!r.ok) {
     const e = json?.erro
-    throw new ErroApi(r.status, e?.codigo ?? 'erro', e?.mensagem ?? `A API respondeu ${r.status}.`, e?.campos)
+    throw new ErroApi(r.status, e?.codigo ?? 'erro', e?.mensagem ?? `Algo deu errado do nosso lado (erro ${r.status}). Tente de novo em instantes.`, e?.campos)
   }
   return json as T
 }

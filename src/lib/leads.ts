@@ -1,4 +1,7 @@
 // Formato do lead como a API devolve, e os nomes que aparecem na tela.
+// Na tela ele se chama "empresa"; "lead" fica para a API e o CRM.
+import type { LojaDaRua } from '../rua/contrato'
+
 export type Classificacao = 'quente' | 'bom' | 'medio' | 'frio'
 export type Etapa = 'novo' | 'contatado' | 'respondeu' | 'fechou' | 'perdido'
 
@@ -138,15 +141,52 @@ export function linkInstagram(valor: string): string | undefined {
 
 export const NOME_CLASSIFICACAO: Record<Classificacao, string> = {
   quente: 'Quente',
-  bom: 'Bom',
-  medio: 'Médio',
-  frio: 'Frio',
+  bom: 'Boa',
+  medio: 'Média',
+  frio: 'Fria',
+}
+
+// A nota sempre vem com o que fazer com ela.
+export const CONSELHO: Record<Classificacao, string> = {
+  quente: 'fale primeiro',
+  bom: 'vale a conversa',
+  medio: 'se sobrar tempo',
+  frio: 'deixe para depois',
 }
 
 export const NOME_ETAPA: Record<Etapa, string> = {
-  novo: 'Novo',
-  contatado: 'Contatado',
+  novo: 'Para falar',
+  contatado: 'Contatada',
   respondeu: 'Respondeu',
   fechou: 'Fechou',
-  perdido: 'Perdido',
+  perdido: 'Perdida',
+}
+
+export const NOME_CONFIANCA: Record<Confianca['nivel'], string> = {
+  alta: 'Confiável',
+  media: 'Confira antes',
+  baixa: 'Pode estar errado',
+}
+
+/** "Padaria em Sorocaba", com o que existir. */
+export function ramoECidade({ nicho, cidade }: Pick<Lead, 'nicho' | 'cidade'>): string {
+  const ramo = nicho.trim()
+  const comMaiuscula = ramo.charAt(0).toUpperCase() + ramo.slice(1)
+  return [comMaiuscula, cidade.trim()].filter(Boolean).join(' em ')
+}
+
+/** O motivo da nota em até duas frases: dá para falar? combina com o que a pessoa vende? */
+export function motivoCurto(lead: Pick<Lead, 'nota_partes' | 'motivos' | 'rede'>): string {
+  const partes = motivosDasPartes(lead)
+  return (partes ? [...partes.falar, ...partes.combina] : lead.motivos).slice(0, 2).join(' ')
+}
+
+export function lojaDaRua({ id, nome, nicho, nota, classificacao }: Lead): LojaDaRua {
+  return { id, nome, ramo: nicho, nota, temperatura: classificacao }
+}
+
+/** A próxima empresa com quem ainda não se falou, depois da atual; no fim da lista, volta ao começo. */
+export function proximaParaFalar<T extends Pick<Lead, 'id' | 'etapa'>>(leads: readonly T[], id: string): T | undefined {
+  const aqui = leads.findIndex((lead) => lead.id === id)
+  return [...leads.slice(aqui + 1), ...leads.slice(0, Math.max(0, aqui))].find((lead) => lead.etapa === 'novo')
 }

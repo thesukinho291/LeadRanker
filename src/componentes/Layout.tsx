@@ -1,47 +1,51 @@
-import type { ReactNode } from 'react'
-import { matchPath, NavLink, useLocation } from 'react-router'
+import { useState, type CSSProperties, type ReactNode } from 'react'
+import { Link, matchPath, NavLink, useLocation } from 'react-router'
 import { supabase } from '../lib/supabase'
 import { BotaoTema } from './BotaoTema'
 import { Dock } from './Dock'
-import { Vidro } from './Vidro'
 
 const abas = [
-  { para: '/integracao', nome: 'Conexão' },
+  { para: '/perfil', nome: 'Meus dados' },
+  { para: '/integracao', nome: 'CRM' },
   { para: '/crm-teste', nome: 'CRM de teste' },
   { para: '/api', nome: 'API' },
 ]
 
+// A ordem das telas, da esquerda para a direita. Serve para a tela nova entrar pelo lado certo.
+const ORDEM = ['/buscar', '/leads', ...abas.map((aba) => aba.para)]
+
+function useDirecao(pathname: string) {
+  const lugar = ORDEM.indexOf(pathname)
+  const [estado, setEstado] = useState({ lugar, direcao: 0 })
+  if (estado.lugar !== lugar) setEstado({ lugar, direcao: estado.lugar < 0 ? 0 : Math.sign(lugar - estado.lugar) })
+  return estado.direcao
+}
+
 export function Layout({ anonimo, email, children }: { anonimo: boolean; email: string; children: ReactNode }) {
   const { pathname } = useLocation()
-  const naIntegracao = abas.some(({ para }) => matchPath(para, pathname))
+  const naConta = abas.some(({ para }) => matchPath(para, pathname))
+  const direcao = useDirecao(pathname)
 
   return (
-    <div className="min-h-screen">
-      {anonimo && (
-        <div className="bg-amber-100 px-4 py-2 text-center text-sm text-amber-900">
-          Você está na demonstração. Os dados são de exemplo e somem em 24 h.
+    <div className="app">
+      <header className="topo-app">
+        <Link to="/" className="marca">LeadRanker</Link>
+        {anonimo && <p className="topo-demo">Demonstração com dados de exemplo. Some em 24 horas.</p>}
+        <div className="topo-acoes">
+          <BotaoTema />
+          {!anonimo && email && <span className="topo-email">{email}</span>}
+          <button data-sair onClick={() => supabase.auth.signOut()} className="alvo-link px-2 underline">Sair</button>
         </div>
-      )}
-      <header className="cabecalho-app">
-        <Vidro className="flex items-center justify-between gap-4 py-1 pr-3 pl-5">
-          <span className="marca">LeadRanker</span>
-          <div className="flex min-w-0 items-center gap-3 text-sm">
-            <BotaoTema />
-            <span className="truncate">{anonimo || !email ? 'Visitante' : email}</span>
-            <button data-sair onClick={() => supabase.auth.signOut()} className="alvo-link shrink-0 px-1 underline">
-              Sair
-            </button>
-          </div>
-        </Vidro>
       </header>
-      <Dock pathname={pathname} naIntegracao={naIntegracao} />
+      <Dock pathname={pathname} naConta={naConta} direcao={direcao} />
       <main
-        className="conteudo-app mx-auto max-w-[1240px] px-4 pt-4 sm:px-8 sm:pt-8"
+        className="conteudo-app"
+        data-larga={pathname === '/buscar' || undefined}
         onFocus={({ target }) => {
           // Só para quem anda pelo teclado: num clique de mouse, rolar faria perder o clique.
           if (!target.matches(':focus-visible')) return
           const campo = target.getBoundingClientRect()
-          const tampado = [...document.querySelectorAll('.dock, .cabecalho-app, .barra-lista, .botao-voltar')].some((peca) => {
+          const tampado = [...document.querySelectorAll('[data-flutua]')].some((peca) => {
             if (peca.contains(target)) return false
             const p = peca.getBoundingClientRect()
             return campo.bottom > p.top && campo.top < p.bottom && campo.right > p.left && campo.left < p.right
@@ -49,12 +53,14 @@ export function Layout({ anonimo, email, children }: { anonimo: boolean; email: 
           if (tampado) target.scrollIntoView({ block: 'center', inline: 'nearest' })
         }}
       >
-        {naIntegracao && (
-          <nav aria-label="Integração" className="abas-integracao">
+        {naConta && (
+          <nav aria-label="Conta" className="abas">
             {abas.map(({ para, nome }) => <NavLink key={para} to={para} end>{nome}</NavLink>)}
           </nav>
         )}
-        {children}
+        <div key={pathname} className="tela" style={{ '--de': `${direcao * 28}px` } as CSSProperties}>
+          {children}
+        </div>
       </main>
     </div>
   )

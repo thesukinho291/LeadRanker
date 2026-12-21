@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { camposMudados, escolherLead, linkInstagram, linkSite, linkTelefone, motivosDasPartes, sugestoesDisponiveis, type DadosEdicao, type Sugestao } from '../../src/lib/leads'
+import { camposMudados, escolherLead, linkInstagram, linkSite, linkTelefone, lojaDaRua, motivoCurto, motivosDasPartes, proximaParaFalar, ramoECidade, sugestoesDisponiveis, type DadosEdicao, type Lead, type Sugestao } from '../../src/lib/leads'
 
 describe('motivosDasPartes', () => {
   const lead = {
@@ -99,4 +99,49 @@ describe('links de contato', () => {
     'deixa o site %s como texto',
     (valor) => expect(linkSite(valor)).toBeUndefined(),
   )
+})
+
+describe('textos da empresa', () => {
+  it('junta ramo e cidade com o que existir', () => {
+    expect(ramoECidade({ nicho: 'pet shop', cidade: 'Sorocaba' })).toBe('Pet shop em Sorocaba')
+    expect(ramoECidade({ nicho: '', cidade: 'Sorocaba' })).toBe('Sorocaba')
+    expect(ramoECidade({ nicho: 'ótica', cidade: ' ' })).toBe('Ótica')
+    expect(ramoECidade({ nicho: '', cidade: '' })).toBe('')
+  })
+
+  it('resume o motivo em até duas frases: falar e combinar', () => {
+    const nova = {
+      nota_partes: { falar: 24, combina: 20, funcionando: 13, confiaveis: 12, provisoria: false },
+      motivos: ['Tem WhatsApp.', 'Combina com a oferta.', 'O site abre.', 'O mapa é recente.', 'Dados bons.'],
+      rede: false,
+    }
+    expect(motivoCurto(nova)).toBe('Tem WhatsApp. Combina com a oferta.')
+    expect(motivoCurto({ ...nova, nota_partes: null })).toBe('Tem WhatsApp. Combina com a oferta.')
+    expect(motivoCurto({ ...nova, nota_partes: null, motivos: [] })).toBe('')
+  })
+
+  it('leva para a rua só o que a fachada mostra', () => {
+    const lead = { id: 'a', nome: 'Loja', nicho: 'padaria', nota: 71, classificacao: 'quente', telefone: '1' } as Lead
+    expect(lojaDaRua(lead)).toEqual({ id: 'a', nome: 'Loja', ramo: 'padaria', nota: 71, temperatura: 'quente' })
+  })
+})
+
+describe('proximaParaFalar', () => {
+  const leads = [
+    { id: 'a', etapa: 'novo' }, { id: 'b', etapa: 'contatado' }, { id: 'c', etapa: 'novo' }, { id: 'd', etapa: 'perdido' },
+  ] as const
+
+  it('pula quem já foi contatado e, no fim, volta ao começo', () => {
+    expect(proximaParaFalar(leads, 'a')?.id).toBe('c')
+    expect(proximaParaFalar(leads, 'c')?.id).toBe('a')
+  })
+
+  it('não devolve a própria empresa quando ela é a única', () => {
+    expect(proximaParaFalar([leads[0]], 'a')).toBeUndefined()
+    expect(proximaParaFalar([], 'a')).toBeUndefined()
+  })
+
+  it('funciona quando a atual não está na lista', () => {
+    expect(proximaParaFalar(leads, 'zzz')?.id).toBe('a')
+  })
 })

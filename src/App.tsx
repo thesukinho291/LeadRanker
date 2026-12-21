@@ -4,6 +4,7 @@ import { Layout } from './componentes/Layout'
 import { api } from './lib/api'
 import { useSessao } from './lib/sessao'
 import { Buscar } from './paginas/Buscar'
+import { Inicio } from './paginas/Inicio'
 import { Leads } from './paginas/Leads'
 import { Integracao } from './paginas/Integracao'
 import { CrmTeste } from './paginas/CrmTeste'
@@ -37,21 +38,28 @@ export function App() {
     </Suspense>
   )
   if (anonimo && demoPronta !== sessao.user.id) {
-    return <p className="p-8 text-sm text-stone-600">Preparando a demonstração…</p>
+    return (
+      <div className="preparando">
+        <div aria-hidden="true" className="preparando-placas">
+          {[61, 92, 78].map((nota) => <span key={nota} className="plaquinha">{nota}</span>)}
+        </div>
+        <p role="status">Montando a rua de exemplo…</p>
+      </div>
+    )
   }
 
   return (
     <BrowserRouter>
       <Layout anonimo={anonimo} email={sessao.user.email ?? ''}>
         <Routes>
-          <Route path="/" element={<Navigate to="/leads" replace />} />
+          <Route path="/" element={<Inicio anonimo={anonimo} />} />
           <Route path="/buscar" element={<Buscar />} />
           <Route path="/leads" element={<Leads />} />
           <Route path="/integracao" element={<Integracao />} />
           <Route path="/crm-teste" element={<CrmTeste />} />
           <Route path="/api" element={<Api />} />
           <Route path="/perfil" element={<MeuPerfil />} />
-          <Route path="*" element={<Navigate to="/leads" replace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Layout>
     </BrowserRouter>
