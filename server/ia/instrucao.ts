@@ -23,6 +23,7 @@ export function montarInstrucao(p: Perfil): string {
   const voz = lerModelo().replace(/^- \*\*(?:parece_ativa |explicacao_nota:).*$/gm, '')
   const analise = [
     '- **combina:** dê o nível alta, media, baixa ou incerto conforme o negócio combina com a oferta acima. Dê um motivo curto e copie uma prova.',
+    '- Rede grande, franquia ou empresa que já tem bem resolvido o que a oferta entrega: use baixa.',
     '- **parece_ativa:** diga sim, nao ou incerto. Use nao apenas com prova de que o negócio parece fechado. Informe motivo_ativa e prova_ativa.',
     '- Cada prova deve ser copiada letra por letra, com pelo menos 10 letras ou números. Sem prova, use incerto e prova vazia.',
     '- A prova de combina pode ser um dos fatos conferidos pelo sistema ou um trecho do site ou da busca. A prova de atividade só pode ser um trecho do site ou da busca.',

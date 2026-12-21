@@ -80,7 +80,8 @@ export function calcularNota(d: DadosParaNota): ResultadoNota {
   const siteAbre = d.site !== null && d.site.statusCode >= 200 && d.site.statusCode < 300
   const [falar, motivoFalar] = parteFalar(d, siteAbre)
   const nivelCombina = d.ia?.combina.nivel ?? 'incerto'
-  const combina = PONTOS_COMBINA[nivelCombina]
+  // Em rede grande, quem contrata é a matriz: a loja não decide.
+  const combina = d.rede ? PONTOS_COMBINA.baixa : PONTOS_COMBINA[nivelCombina]
   const atividade = parteFuncionando(d, siteAbre)
   const funcionando = atividade.pontos
   const confiaveis = Object.values(d.confianca).reduce((total, campo) => total + (campo ? PONTOS_CONFIANCA[campo.nivel] : 0), 0)
@@ -93,7 +94,7 @@ export function calcularNota(d: DadosParaNota): ResultadoNota {
   ]
 
   let nota = falar + combina + funcionando + confiaveis
-  if (!falar || d.rede) nota = Math.min(nota, 49)
+  if (!falar || d.rede || nivelCombina === 'baixa') nota = Math.min(nota, 49)
   if (d.rede) motivos.push(d.motivoRede ? 'Possível rede ou franquia. ' + d.motivoRede : 'Possível rede ou franquia.')
   if (d.ia?.parece_ativa === 'nao') nota = Math.min(nota, 29)
 

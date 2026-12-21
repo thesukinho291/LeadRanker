@@ -39,6 +39,13 @@ describe('calcularNota', () => {
     expect(calcularNota({ ...A, telefone: 'sem número', site: { ...site, temFormulario: false } }).partes.falar).toBe(0)
   })
 
+  it('quem não precisa da oferta não passa de Médio, e rede não ganha ponto por combinar', () => {
+    const forte = { ...A, site: { ...site, temWhatsapp: true }, editadoEm: '2026-12-01', confianca: { ...A.confianca, telefone: { nivel: 'alta' as const, origem: 'mapa' as const, motivo: '' } } }
+    expect(calcularNota({ ...forte, ia }).nota).toBeGreaterThanOrEqual(70)
+    expect(calcularNota({ ...forte, ia: { ...ia, combina: { nivel: 'baixa', motivo: 'Já tem um bom site.' } } }).nota).toBeLessThanOrEqual(49)
+    expect(calcularNota({ ...forte, ia, rede: true }).partes.combina).toBe(5)
+  })
+
   it('rede e falta de contato travam no máximo em Médio', () => {
     const confianca = Object.fromEntries(Object.keys(A.confianca).map((c) => [c, { nivel: 'alta', origem: 'mapa', motivo: '' }])) as DadosParaNota['confianca']
     const entrada = { ...A, ia, confianca, site: { ...site, temFormulario: false } }

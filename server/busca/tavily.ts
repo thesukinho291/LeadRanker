@@ -70,7 +70,11 @@ export async function buscarTavily(entrada: EntradaBusca): Promise<ResultadoBusc
     const sugestoes: Sugestao[] = []
     const textos: string[] = []
     for (const { title: titulo, url: link, content: trecho } of dados.data.results) {
-      const citaEmpresa = (texto: string) => ` ${normalizarNome(texto)} `.includes(` ${nome} `)
+      const citaEmpresa = (texto: string) => {
+        const limpo = normalizarNome(texto)
+        // Nome comprido também vale com a pontuação diferente: "Tri.go" e "Trigo".
+        return ` ${limpo} `.includes(` ${nome} `) || (nome.length >= 12 && limpo.replaceAll(' ', '').includes(nome.replaceAll(' ', '')))
+      }
       if (!citaEmpresa(titulo) && !citaEmpresa(trecho)) continue
       // Nome igual em outra cidade é outra empresa.
       if (cidade && !` ${normalizarNome(`${titulo} ${trecho}`)} `.includes(` ${cidade} `)) continue

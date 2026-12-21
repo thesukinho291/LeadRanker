@@ -5,6 +5,7 @@ import { normalizarTexto } from './texto.js'
 const MARCAS = [
   'drogasil', 'droga raia', 'raia drogasil', 'pague menos', 'drogaria sao paulo', 'drogaria araujo',
   'carrefour', 'extra', 'assai', 'atacadao', 'mcdonald', 'burger king', 'subway', 'habib',
+  'pao de acucar', 'sams club', 'walmart', 'lojas americanas', 'casas bahia',
   'cacaushow', 'cacau show', 'o boticario', 'renner', 'riachuelo', 'magazine luiza',
 ]
 
