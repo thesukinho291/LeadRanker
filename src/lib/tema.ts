@@ -4,6 +4,7 @@ export type Tema = 'claro' | 'escuro'
 
 const CHAVE = 'tema'
 const ouvintes = new Set<() => void>()
+let escolhaSemGuardar: Tema | null = null
 
 // A escolha da pessoa vale mais. Sem escolha, o site segue o computador ou o celular.
 export function temaInicial(guardado: string | null, sistemaEscuro: boolean): Tema {
@@ -14,9 +15,9 @@ export function temaInicial(guardado: string | null, sistemaEscuro: boolean): Te
 // O navegador pode proibir guardar coisas; nesse caso o tema vale só até fechar a página.
 function lerGuardado() {
   try {
-    return localStorage.getItem(CHAVE)
+    return escolhaSemGuardar ?? localStorage.getItem(CHAVE)
   } catch {
-    return null
+    return escolhaSemGuardar
   }
 }
 
@@ -35,7 +36,7 @@ export function trocarTema() {
   try {
     localStorage.setItem(CHAVE, novo)
   } catch {
-    // Sem lugar para guardar: a troca vale mesmo assim.
+    escolhaSemGuardar = novo
   }
   aplicar(novo)
 }

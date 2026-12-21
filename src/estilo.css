@@ -252,6 +252,10 @@ body {
     backdrop-filter: none;
   }
 
+  .botao-tema {
+    border: 1px solid ButtonBorder;
+  }
+
   .dock-marca {
     forced-color-adjust: none;
     background-color: Highlight;

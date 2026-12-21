@@ -36,7 +36,7 @@ export function predios({raiz, b, fio}:Kit){
       b(g, ferro, -1, 5.9, -.72, .03, .03, .65)
     }
     if(!i){
-      b(g, 0x484440, 0, 1.35, -2.69, 4.3, 2.7, .06)
+      b(g, 0x484440, 0, 1.35, -2.69, 4.3, 2.7, .06, "bloco", "oficina")
       for(let j=0;j<8;j++)b(g, 0x989995, 0, 2.7-j*.065, -.04, 4.3, .057, .12,'borda')
       for(const j of [-1, 1]){
         b(g, azul, j*1.23, 1.08, -1.32, .23, 2.16, .25)
@@ -46,7 +46,7 @@ export function predios({raiz, b, fio}:Kit){
       b(g, 0xa33327, .2, .47, -2.33, 1.7, .94, .62,'borda')
       for(let j=0;j<5;j++)b(g, creme, .2, .18+j*.16, -2, .98, .028, .04)
     }else{
-      b(g, vidro, 0, 1.35, -.88, w-.7, 2.7, .08)
+      b(g, vidro, 0, 1.35, -.88, w-.7, 2.7, .08, "bloco", s?"salao":"padaria")
       for(let j=0;j<=4;j++)b(g, ferro,(w-.72)*(j/4-.5), 1.36, -.025, .055, 2.72, .08)
       b(g, ferro, 0, 2.36, -.025, w-.7, .065, .08)
       if(!s){

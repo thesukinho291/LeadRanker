@@ -3,12 +3,13 @@ import {oficina} from './formas'
 import {predios} from './predios'
 import {detalhes} from './detalhes'
 import {rua} from './rua'
+import {anoitecer} from './noite'
 import {luz} from './luz'
 import {camera} from './camera'
 import {cartaz} from './texturas'
 
-export function criarCena(canvas:HTMLCanvasElement){
-  const r=new T.WebGLRenderer({canvas, antialias:true}), s=new T.Scene(), c=new T.PerspectiveCamera(44, 1, .1, 180)
+export function criarCena(canvas:HTMLCanvasElement, {noite=false}={}){
+  const r=new T.WebGLRenderer({canvas, alpha:true, antialias:true}), s=new T.Scene(), c=new T.PerspectiveCamera(44, 1, .1, 180)
   r.shadowMap.enabled=true
   r.shadowMap.type=T.PCFShadowMap
   // A maquete não se mexe: a sombra só é refeita quando as plaquinhas aparecem.
@@ -21,13 +22,14 @@ export function criarCena(canvas:HTMLCanvasElement){
   const {notas, pinos}=predios(kit)
   kit.fechar()
   const papel=cartaz(s)
+  const ciclo=anoitecer(s, r, estudio, pinos, noite)
   let p=0, meta=0, id=0, ativo=true, perda=false, fim=false
   const mascara=canvas.style.maskImage
   const reduz=matchMedia('(prefers-reduced-motion: reduce)')
   function pedir(){
     if(!id&&ativo&&!perda&&!fim)id=requestAnimationFrame(render)
   }
-  function render(){
+  function render(agora:number){
     id=0
     if(!ativo||perda||fim)return
     p=reduz.matches||Math.abs(meta-p)<.0001?meta:p+(meta-p)*.14
@@ -49,6 +51,7 @@ export function criarCena(canvas:HTMLCanvasElement){
       g.scale.setScalar(Math.max(.001, 1-f))
     })
     papel(p)
+    if(ciclo.atualizar(agora, reduz.matches))pedir()
     r.render(s, c)
     if(p!==meta)pedir()
   }
@@ -87,12 +90,18 @@ export function criarCena(canvas:HTMLCanvasElement){
   })
   redimensionar()
   return {
+    noite(valor:boolean){
+      if(fim)return
+      ciclo.trocar(valor)
+      pedir()
+    },
     progresso(v:number){
       if(!Number.isFinite(v))return
       meta=T.MathUtils.clamp(v, 0, 1)
       pedir()
     },
     quadro(n:1|2|3|4|5){
+      if(!Number.isFinite(n))return
       meta=p=(n-1)/4
       pedir()
     },

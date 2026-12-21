@@ -280,3 +280,9 @@
     transition: none;
   }
 }
+
+@media (forced-colors: active) {
+  .apresentacao .apresentacao-principal {
+    border-color: ButtonBorder;
+  }
+}

@@ -1,9 +1,8 @@
 import * as T from 'three'
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
-import {cal} from './formas'
 
 export function luz(scene:T.Scene, r:T.WebGLRenderer){
-  scene.background=new T.Color(cal)
+  scene.background=null
   r.toneMapping=T.ACESFilmicToneMapping
   r.toneMappingExposure=.84
   function estudio(){
@@ -36,8 +35,9 @@ export function luz(scene:T.Scene, r:T.WebGLRenderer){
   piso.position.y=-.456
   piso.rotation.x=-Math.PI/2
   piso.receiveShadow=true
-  scene.add(sol, new T.HemisphereLight(0xffffff, 0xe1d8ca, .36), piso)
-  return {restaurar(){
+  const ceu=new T.HemisphereLight(0xffffff, 0xe1d8ca, .36)
+  scene.add(sol, ceu, piso)
+  return {sol, ceu, piso, restaurar(){
     mapa.dispose()
     mapa=estudio()
   }, destruir(){

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useTema } from '../lib/tema'
 
 const descricoes = [
   'Esquina com comércios marcados no mapa',
@@ -9,10 +10,11 @@ const descricoes = [
 ]
 
 export function ImagemEsquina({ indice }: { indice: number }) {
+  const noite = useTema() === 'escuro'
   return (
     <img
       className="apresentacao-imagem"
-      src={`/esquina/${indice + 1}.webp`}
+      src={`/esquina/${noite ? 'noite-' : ''}${indice + 1}.webp`}
       alt={descricoes[indice]}
       width={1200}
       height={1000}
@@ -26,7 +28,15 @@ export function CenaEsquina({ children }: { children: (imagens: boolean) => Reac
   const trecho = useRef<HTMLDivElement>(null)
   const suporte = useRef<HTMLDivElement>(null)
   const tela = useRef<HTMLCanvasElement>(null)
+  const noite = useTema() === 'escuro'
+  const noiteAgora = useRef(noite)
+  const mudarNoite = useRef<(valor: boolean) => void>(undefined)
   const [modo, setModo] = useState<'aguardando' | 'cena' | 'imagens'>('aguardando')
+
+  useEffect(() => {
+    noiteAgora.current = noite
+    mudarNoite.current?.(noite)
+  }, [noite])
 
   useEffect(() => {
     const area = trecho.current!
@@ -74,7 +84,8 @@ export function CenaEsquina({ children }: { children: (imagens: boolean) => Reac
           teste.getExtension('WEBGL_lose_context')?.loseContext()
           const { criarCena } = await import('../cena/criarCena')
           if (!ativo) return
-          const cena = criarCena(canvas)
+          const cena = criarCena(canvas, { noite: noiteAgora.current })
+          mudarNoite.current = cena.noite
           function atualizar() {
             const distancia = area.offsetHeight - quadro.clientHeight
             if (distancia <= 0) return
@@ -91,6 +102,7 @@ export function CenaEsquina({ children }: { children: (imagens: boolean) => Reac
             window.removeEventListener('scroll', atualizar)
             window.removeEventListener('resize', atualizar)
             canvas.removeEventListener('webglcontextlost', aoPerderPlaca)
+            mudarNoite.current = undefined
             cena.destruir()
             destruirCena = () => {}
           }

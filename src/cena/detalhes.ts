@@ -16,6 +16,9 @@ export function detalhes({raiz, b, fio}:Kit){
     const ponto=(t:number)=>[x, 6.61-2*t*(1-t), -5.14*t]
     for(let j=0;j<10;j++)fio(poste, 0x282929, .024, ponto(j/10), ponto((j+1)/10))
   }
+  fio(poste, ferro, .075, [0, 4.3, 0], [0, 4.65, 1.36])
+  b(poste, ferro, 0, 4.62, 1.42, .46, .13, .7, 'borda')
+  b(poste, creme, 0, 4.54, 1.42, .38, .14, .59, 'bola', 'lampada')
   placa(poste, 0, 2.38, .13, 1.31, .36,'#1f4fa3','#ffffff','Rua das Flores')
   b(poste, verde, -.38, .86, 0, .5, .68, .5,'rolo')
   b(poste, ferro, -.38, 1.21, 0, .54, .06, .54,'rolo')
