@@ -116,6 +116,14 @@ describe('Cloudflare como reserva', () => {
     expect(opcoes.esperar).not.toHaveBeenCalled()
   })
 
+  it('ignora espaço colado junto com a chave ou a conta', async () => {
+    const opcoes = simular(() => sucesso())
+    await analisarComIa(entrada, perfil, { ...opcoes, chave: '', cloudflare: { accountId: 'conta-de-teste ', token: ' token-de-teste\n' } })
+    const [url, init] = opcoes.fetch.mock.calls[0]
+    expect(String(url)).toContain('/accounts/conta-de-teste/ai/')
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer token-de-teste')
+  })
+
   // Formato que a API devolveu de verdade com o gpt-oss: igual ao da OpenAI, dentro de result.
   it('lê a resposta que vem em choices', async () => {
     const opcoes = simular(() => Response.json({

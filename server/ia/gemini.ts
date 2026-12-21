@@ -125,7 +125,9 @@ export async function analisarComIa(entrada: EntradaIa, perfil: Perfil, o: Opcoe
     token: process.env.CLOUDFLARE_API_TOKEN ?? '',
     modelo: process.env.CLOUDFLARE_MODELO,
   } : o.cloudflare
-  const cloudflare = config?.accountId && config.token ? config : null
+  const accountId = config?.accountId.trim()
+  const token = config?.token.trim()
+  const cloudflare = accountId && token ? { accountId, token, modelo: config?.modelo?.trim() } : null
   if (!chave && !cloudflare) return { ok: false, motivo: 'erro' }
 
   const f = o.fetch ?? fetch
