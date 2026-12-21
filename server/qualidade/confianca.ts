@@ -8,6 +8,7 @@ export type Confianca = Record<Campo, ItemConfianca | null>
 export type EntradaConfianca = {
   telefoneMapa: string | null
   telefonesSite: string[]
+  whatsapp: string | null
   whatsappSite: string | null
   editadoEm: string | null
   site: string
@@ -66,8 +67,10 @@ export function avaliarConfianca(e: EntradaConfianca, agora: Date): Confianca {
     endereco: doMapa(e.endereco === 'Endereço não informado' ? '' : e.endereco, e.editadoEm, agora),
     instagram: doMapa(e.instagram, e.editadoEm, agora),
   }
+  // Corrigido vale como certo. Apagado não ganha selo, nem o que o site dizia.
+  const atual = { telefone: e.telefoneMapa, whatsapp: e.whatsapp, site: e.site, endereco: e.endereco, instagram: e.instagram }
   for (const campo of e.editados) {
-    if (campo in c) c[campo as Campo] = EDITADO
+    if (campo in c) c[campo as Campo] = atual[campo as Campo] ? EDITADO : null
   }
   return c
 }

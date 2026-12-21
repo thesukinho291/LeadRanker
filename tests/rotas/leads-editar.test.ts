@@ -13,11 +13,12 @@ const autenticar = criarAutenticar({
   validarChave: async () => null,
 })
 
-function montar() {
+function montar(extra: Lead = {}) {
   const lead: Lead = {
     id: ID, nome: 'Padaria Real', telefone: '+551532321010', whatsapp: null, site: 'padaria.com.br', instagram: '',
     endereco: 'Rua A, 1', etapa: 'novo', ultimo_contato_em: null, editados: [], osm_editado_em: '2025-01-01T00:00:00Z',
     site_analise: { telefonesSite: ['+551532321010'], whatsappSite: null }, confianca: {},
+    rede: false, motivo_rede: '', campos_preenchidos_osm: 3, ...extra,
   }
   const gravados: Lead[] = []
   const repo: RepositorioLeads = {
@@ -84,6 +85,28 @@ describe('PATCH /leads/:id', () => {
     expect((gravados[0].confianca as Record<string, { origem: string }>).telefone.origem).toBe('editado')
   })
 
+  it('corrigir o contato refaz a nota e os motivos', async () => {
+    const { app, gravados } = montar({ telefone: null, nota: 1, classificacao: 'frio' })
+    await patch(app, { telefone: '(15) 99876-5432' })
+    expect(gravados[0].nota).toBeGreaterThan(30)
+    expect(gravados[0].classificacao).not.toBe('frio')
+    expect(gravados[0].motivos).toContain('Possui telefone para contato.')
+    expect(gravados[0].nota_partes).toHaveProperty('contato')
+  })
+
+  it('trocar o site joga fora a análise do site antigo', async () => {
+    const { app, gravados } = montar({ site_analise: { siteBasico: true, motivos: ['Site não usa HTTPS.'], telefonesSite: ['+551532321010'], whatsappSite: null } })
+    await patch(app, { site: 'https://novo.com.br' })
+    expect(gravados[0].site_analise).toBeNull()
+    expect((gravados[0].motivos as string[]).join()).not.toContain('Site pode melhorar')
+  })
+
+  it('mudar só a etapa ou a mensagem não mexe na nota', async () => {
+    const { app, gravados } = montar()
+    await patch(app, { etapa: 'fechou', mensagem: 'Oi' })
+    expect(gravados[0]).not.toHaveProperty('nota')
+  })
+
   it('telefone sem DDD dá 400 no campo telefone', async () => {
     const r = await patch(montar().app, { telefone: '3232-1010' })
     expect(r.status).toBe(400)
@@ -94,6 +117,14 @@ describe('PATCH /leads/:id', () => {
     const { app, gravados } = montar()
     await patch(app, { telefone: '' })
     expect(gravados[0].telefone).toBeNull()
+  })
+
+  it('dado apagado não ganha selo de confiança', async () => {
+    const { app, gravados } = montar()
+    await patch(app, { telefone: '', whatsapp: '(15) 99876-5432' })
+    const c = gravados[0].confianca as Record<string, { origem: string } | null>
+    expect(c.telefone).toBeNull()
+    expect(c.whatsapp?.origem).toBe('editado')
   })
 
   it('lead que não existe dá 404', async () => {

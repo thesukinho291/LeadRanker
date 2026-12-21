@@ -26,6 +26,7 @@ describe('normalizarTelefone', () => {
 const base = {
   telefoneMapa: '+551532321010',
   telefonesSite: [] as string[],
+  whatsapp: null as string | null,
   whatsappSite: null as string | null,
   editadoEm: '2026-01-10T00:00:00Z',
   site: 'https://exemplo.com.br',

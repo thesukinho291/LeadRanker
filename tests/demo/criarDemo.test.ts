@@ -4,6 +4,7 @@ import { criarAutenticar } from '../../server/auth/autenticar'
 import { criarDemo, type BancoDemo, type DadosDemo } from '../../server/demo/criarDemo'
 import { dadosDaDemo } from '../../server/demo/dados'
 import { criarRotasDemo } from '../../server/rotas/demo'
+import { esquemaResultadoIa } from '../../server/ia/validar'
 import type { Ambiente } from '../../server/tipos'
 
 const agora = new Date('2026-12-16T15:00:00Z')
@@ -25,6 +26,17 @@ describe('dadosDaDemo', () => {
   it('a integração aponta para o CRM de teste da própria conta', () => {
     expect(d.integracao.webhook_url).toBe('https://leadranker.exemplo/api/crm-teste/dono-1/webhook')
     expect(String(d.integracao.segredo)).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('todo lead tem a análise da IA e a confiança dos dados que mostra', () => {
+    for (const l of d.leads) {
+      expect(esquemaResultadoIa.safeParse(l.ia).success).toBe(true)
+      expect((l.ia as { mensagem: string }).mensagem).toBe(l.mensagem)
+      const c = l.confianca as Record<string, { motivo: string } | null>
+      expect(c.telefone?.motivo).toBeTruthy()
+      expect(Boolean(c.site)).toBe(Boolean(l.site))
+      expect(Boolean(c.instagram)).toBe(Boolean(l.instagram))
+    }
   })
 
   it('o perfil é o da Bia', () => {

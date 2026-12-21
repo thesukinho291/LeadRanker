@@ -5,11 +5,12 @@ import { autenticar as autenticarPadrao } from '../auth/autenticar.js'
 import { lerCorpoJson } from '../http/corpo.js'
 import { responderErro } from '../http/erro.js'
 import { validar } from '../http/validar.js'
-import { analisarLead, depsAnalisePadrao, perfilCompleto, type DepsAnalise } from '../leads/analisarLead.js'
+import { analisarLead, depsAnalisePadrao, perfilCompleto, type DepsAnalise, notaDoLead } from '../leads/analisarLead.js'
 import { repositorioLeads, type Lead, type RepositorioLeads } from '../leads/repositorio.js'
 import { mensagemLimite } from '../limites.js'
 import { avaliarConfianca } from '../qualidade/confianca.js'
 import { normalizarTelefone } from '../qualidade/telefone.js'
+import type { AnaliseSite } from '../site/analisarSite.js'
 import type { Ambiente } from '../tipos.js'
 import { depsEnviosPadrao, enviarLeads, type DepsEnvios } from './envios.js'
 
@@ -127,12 +128,18 @@ export function criarRotasLeads(deps: DepsLeads = { autenticar: autenticarPadrao
       const anteriores = Array.isArray(lead.editados) ? (lead.editados as string[]) : []
       const editados = [...new Set([...anteriores, ...editadosAgora])]
       const final = { ...lead, ...valores }
-      const site = lead.site_analise as { telefonesSite?: string[]; whatsappSite?: string | null } | null
+      // Trocou o endereço do site: o que foi visto no site antigo não vale mais.
+      const trocouSite = dados.site !== undefined && dados.site !== lead.site
+      const site = trocouSite ? null : (lead.site_analise as AnaliseSite | null)
+      if (trocouSite) valores.site_analise = null
+      const nota = notaDoLead(final, site)
+      Object.assign(valores, { nota: nota.nota, nota_partes: nota.partes, classificacao: nota.classificacao, motivos: nota.motivos })
       valores.editados = editados
       valores.confianca = avaliarConfianca(
         {
           telefoneMapa: (final.telefone as string | null) ?? null,
           telefonesSite: site?.telefonesSite ?? [],
+          whatsapp: (final.whatsapp as string | null) ?? null,
           whatsappSite: site?.whatsappSite ?? null,
           editadoEm: (lead.osm_editado_em as string | null) ?? null,
           site: String(final.site ?? ''),

@@ -40,22 +40,19 @@ export function perfilCompleto(p: Perfil | null): p is Perfil {
 }
 
 const AVISO_IA = {
-  limite: 'Não consegui usar a IA agora (limite do plano grátis). Usei a mensagem padrão.',
-  lotado: 'A IA do Google está lotada agora. Tente de novo em alguns minutos. Usei a mensagem padrão.',
-  erro: 'Não consegui usar a IA agora. Usei a mensagem padrão.',
+  limite: 'Não consegui usar a IA agora (limite do plano grátis).',
+  lotado: 'A IA do Google está lotada agora. Tente de novo em alguns minutos.',
+  erro: 'Não consegui usar a IA agora.',
 }
 
 const texto = (v: unknown) => (typeof v === 'string' ? v : '')
 
-export async function analisarLead(lead: Lead, perfil: Perfil, deps: DepsAnalise): Promise<{ valores: Lead; avisoIa?: string }> {
-  const site = texto(lead.site)
-  const analise = site ? await deps.analisarSite(site) : null
-  const editados = Array.isArray(lead.editados) ? (lead.editados as string[]) : []
-
-  const nota = calcularNota({
-    telefone: texto(lead.telefone),
+// A nota a partir do lead como está agora. WhatsApp vale como telefone: dá para falar com a empresa.
+export function notaDoLead(lead: Lead, analise: Pick<AnaliseSite, 'siteBasico' | 'motivos'> | null) {
+  return calcularNota({
+    telefone: texto(lead.telefone) || texto(lead.whatsapp),
     endereco: texto(lead.endereco),
-    site,
+    site: texto(lead.site),
     instagram: texto(lead.instagram),
     siteBasico: analise?.siteBasico ?? false,
     siteMotivos: analise?.motivos ?? [],
@@ -63,12 +60,24 @@ export async function analisarLead(lead: Lead, perfil: Perfil, deps: DepsAnalise
     motivoRede: texto(lead.motivo_rede),
     camposPreenchidosOsm: Number(lead.campos_preenchidos_osm ?? 0),
   })
+}
+
+export async function analisarLead(lead: Lead, perfil: Perfil, deps: DepsAnalise): Promise<{ valores: Lead; avisoIa?: string }> {
+  const site = texto(lead.site)
+  const analise = site ? await deps.analisarSite(site) : null
+  const editados = Array.isArray(lead.editados) ? (lead.editados as string[]) : []
+
+  // Se a pessoa corrigiu ou apagou o WhatsApp, vale o que ela deixou.
+  const doSite = editados.includes('whatsapp') ? null : (analise?.whatsappSite ?? null)
+  const whatsapp = texto(lead.whatsapp) || doSite
+  const nota = notaDoLead({ ...lead, whatsapp }, analise)
 
   const confianca = avaliarConfianca(
     {
       telefoneMapa: texto(lead.telefone) || null,
       telefonesSite: analise?.telefonesSite ?? [],
-      whatsappSite: analise?.whatsappSite ?? null,
+      whatsapp,
+      whatsappSite: doSite,
       editadoEm: (lead.osm_editado_em as string | null) ?? null,
       site,
       endereco: texto(lead.endereco),
@@ -85,7 +94,6 @@ export async function analisarLead(lead: Lead, perfil: Perfil, deps: DepsAnalise
   }
   const resposta = await deps.analisarComIa({ lead: dadosPublicos, nota, textoSite: analise?.textoLimpo ?? '' }, perfil)
 
-  const whatsapp = lead.whatsapp ?? analise?.whatsappSite ?? null
   const base: Lead = {
     site_analise: analise,
     whatsapp,
@@ -99,9 +107,12 @@ export async function analisarLead(lead: Lead, perfil: Perfil, deps: DepsAnalise
 
   if (resposta.ok) return { valores: { ...base, ia: resposta.ia, mensagem: resposta.ia.mensagem } }
 
+  // A pessoa pode ter escrito essa mensagem: uma falha da IA não pode apagá-la.
+  if (texto(lead.mensagem).trim()) return { valores: base, avisoIa: `${AVISO_IA[resposta.motivo]} Mantive a mensagem que já estava.` }
+
   const mensagem = mensagemPadrao({
     nicho: texto(lead.nicho), cidade: texto(lead.cidade), site, instagram: texto(lead.instagram),
     siteBasico: analise?.siteBasico ?? false, siteMotivos: analise?.motivos ?? [],
   })
-  return { valores: { ...base, mensagem }, avisoIa: AVISO_IA[resposta.motivo] }
+  return { valores: { ...base, mensagem }, avisoIa: `${AVISO_IA[resposta.motivo]} Usei a mensagem padrão.` }
 }

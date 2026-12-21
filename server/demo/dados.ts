@@ -2,6 +2,7 @@
 // e telefones que não existem (+5515900000…), para nunca mandar mensagem para alguém de verdade.
 import { randomBytes, randomUUID } from 'node:crypto'
 import { classificar } from '../nota/calcularNota.js'
+import { avaliarConfianca } from '../qualidade/confianca.js'
 
 export type LeadDemo = { id: string; telefone: string; [campo: string]: unknown }
 export type EnvioDemo = { lead_id: string; status: string; [campo: string]: unknown }
@@ -49,19 +50,45 @@ function mensagem(nome: string, site: string) {
   )
 }
 
+// O mesmo formato que a IA devolve de verdade (server/ia/validar.ts).
+function analiseIa(nome: string, nicho: string, nota: number, site: string, rede: boolean, texto: string) {
+  return {
+    resumo: site
+      ? `${nome} trabalha com ${nicho} em Sorocaba. O site mostra os serviços e o endereço, mas não tem botão de WhatsApp.`
+      : `${nome} trabalha com ${nicho} em Sorocaba. Não achei site, só o cadastro no mapa.`,
+    parece_ativa: site ? 'sim' : 'incerto',
+    motivo_ativa: site ? 'O site está no ar e tem telefone.' : 'Só tenho o cadastro do mapa para olhar.',
+    explicacao_nota: rede
+      ? 'Nota baixa porque parece ser uma grande rede.'
+      : nota >= 50
+        ? `Vale o contato: tem telefone e ${site ? 'o site pode melhorar' : 'não tem site'}.`
+        : 'Tem telefone, mas falta coisa para saber se vale o contato.',
+    mensagem: texto,
+    telefone_normalizado: null,
+    instagram_normalizado: null,
+  }
+}
+
 export function dadosDaDemo(ownerId: string, origem: string, agora: Date): DadosDemo {
   const quando = (minutosAtras: number) => new Date(agora.getTime() - minutosAtras * 60_000).toISOString()
 
   const leads: LeadDemo[] = EMPRESAS.map(([nome, nicho, nota, site, instagram, endereco, etapa], i) => {
     const rede = nome.startsWith('Rede ')
     const telefone = `+5515900000${String(i + 1).padStart(2, '0')}`
+    const whatsapp = i % 3 === 0 ? telefone : null
+    // Cadastros de idades diferentes, para a demonstração ter confiança alta, média e baixa.
+    const editadoEm = quando(60 * 24 * 365 * [0.5, 2, 5][i % 3])
+    const confianca = avaliarConfianca(
+      { telefoneMapa: telefone, telefonesSite: site ? [telefone] : [], whatsapp, whatsappSite: whatsapp, editadoEm, site, endereco, instagram, editados: [] },
+      agora,
+    )
     return {
       id: randomUUID(),
       osm_type: 'node',
       osm_id: 900000001 + i,
       nome,
       telefone,
-      whatsapp: i % 3 === 0 ? telefone : null,
+      whatsapp,
       site,
       instagram,
       endereco,
@@ -76,6 +103,9 @@ export function dadosDaDemo(ownerId: string, origem: string, agora: Date): Dados
       classificacao: classificar(nota),
       motivos: motivos(site, instagram, endereco, rede),
       mensagem: mensagem(nome, site),
+      ia: analiseIa(nome, nicho, nota, site, rede, mensagem(nome, site)),
+      osm_editado_em: editadoEm,
+      confianca,
       etapa,
       ultimo_contato_em: etapa === 'novo' ? null : quando(60 * (i + 2)),
       criado_em: quando(60 * 24 - i),

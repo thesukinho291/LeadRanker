@@ -26,14 +26,15 @@ const analiseSite = {
   temWhatsapp: false, temInstagram: false, telefonesSite: [], whatsappSite: null, textoLimpo: 'pães', motivos: ['Não tem formulário de contato.'],
 }
 
-function montar(extra: Partial<DepsAnalise> = {}) {
+function montar(extra: Partial<DepsAnalise> = {}, mudancas: Lead = {}) {
+  const lead: Lead = { ...leadBase, ...mudancas }
   const atualizacoes: Lead[] = []
   const repo: RepositorioLeads = {
     listar: async () => ({ leads: [], total: 0 }),
-    pegar: async (ownerId, id) => (id === 'l1' ? { ...leadBase } : null),
+    pegar: async (ownerId, id) => (id === 'l1' ? { ...lead } : null),
     atualizar: async (ownerId, id, valores) => {
       atualizacoes.push(valores)
-      return { ...leadBase, ...valores }
+      return { ...lead, ...valores }
     },
   }
   const analise: DepsAnalise = {
@@ -106,6 +107,28 @@ describe('POST /leads/:id/analisar', () => {
     const r = await analisar(montar({ verificarLimite: async () => 'hora' }).app)
     expect(r.status).toBe(429)
     expect((await r.json()).erro).toMatchObject({ codigo: 'limite_atingido', mensagem: expect.stringContaining('por hora') })
+  })
+
+  it('WhatsApp achado no site conta como contato na nota', async () => {
+    const semContato = { telefone: null, whatsapp: null }
+    const sem = montar({ analisarSite: async () => ({ ...analiseSite, whatsappSite: null }) }, semContato)
+    const com = montar({ analisarSite: async () => ({ ...analiseSite, whatsappSite: '+5515998765432' }) }, semContato)
+    const nota = async (m: ReturnType<typeof montar>) => (await (await analisar(m.app)).json()).lead.nota as number
+    expect(await nota(com)).toBeGreaterThan(await nota(sem))
+  })
+
+  it('WhatsApp que a pessoa apagou não volta quando analisa de novo', async () => {
+    const m = montar({ analisarSite: async () => ({ ...analiseSite, whatsappSite: '+5515998765432' }) }, { editados: ['whatsapp'] })
+    const lead = (await (await analisar(m.app)).json()).lead
+    expect(lead.whatsapp).toBeNull()
+    expect(lead.confianca.whatsapp).toBeNull()
+  })
+
+  it('se a IA falhar, mantém a mensagem que já existia e avisa', async () => {
+    const m = montar({ analisarComIa: async () => ({ ok: false, motivo: 'lotado' }) }, { mensagem: 'Escrevi à mão.' })
+    const corpo = await (await analisar(m.app)).json()
+    expect(corpo.lead.mensagem).toBe('Escrevi à mão.')
+    expect(corpo.avisoIa).toBe('A IA do Google está lotada agora. Tente de novo em alguns minutos. Mantive a mensagem que já estava.')
   })
 
   it('avisa quando o teto diário de IA do app acaba', async () => {

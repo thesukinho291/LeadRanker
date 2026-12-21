@@ -2,7 +2,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { api, ErroApi } from '../lib/api'
-import { NOME_CLASSIFICACAO, NOME_ETAPA, type Classificacao, type Lead } from '../lib/leads'
+import { linkInstagram, linkSite, linkTelefone, NOMES_CONTATO, NOME_CLASSIFICACAO, NOME_ETAPA, type Classificacao, type Confianca, type Lead } from '../lib/leads'
+import { EditarLead } from './EditarLead'
 
 const COR: Record<Classificacao, string> = {
   quente: 'bg-red-100 text-red-800',
@@ -42,7 +43,8 @@ export function ListaLeads({ leads, aoAtualizar, selecionados, aoMarcar }: Props
           )}
           <button
             onClick={() => setAberto(aberto === l.id ? null : l.id)}
-            className="flex w-full items-center gap-4 px-4 py-3 text-left hover:bg-stone-50"
+            aria-expanded={aberto === l.id}
+            className="flex min-w-0 flex-1 items-center gap-2 px-4 py-3 text-left hover:bg-stone-50 sm:gap-4"
           >
             <span className="w-8 text-right text-lg font-semibold tabular-nums">{l.nota}</span>
             <Selo classificacao={l.classificacao} />
@@ -62,19 +64,38 @@ export function ListaLeads({ leads, aoAtualizar, selecionados, aoMarcar }: Props
   )
 }
 
-function Campo({ nome, valor, link }: { nome: string; valor: string | null; link?: boolean }) {
+const SELOS_CONFIANCA = {
+  alta: { texto: 'alta', cor: 'bg-green-100 text-green-800' },
+  media: { texto: 'média', cor: 'bg-amber-100 text-amber-800' },
+  baixa: { texto: 'baixa', cor: 'bg-stone-200 text-stone-700' },
+}
+
+const ATIVIDADE = { sim: 'Sim', nao: 'Não', incerto: 'Não sei' }
+
+function Campo({ nome, valor, href, confianca }: {
+  nome: string
+  valor: string | null
+  href?: string
+  confianca?: Confianca | null
+}) {
   if (!valor) return null
+  const selo = confianca && SELOS_CONFIANCA[confianca.nivel]
+  const externo = href?.startsWith('https://') || href?.startsWith('http://')
   return (
-    <div className="flex gap-2">
-      <dt className="text-stone-500">{nome}:</dt>
-      <dd className="min-w-0 truncate">
-        {link ? (
-          <a href={valor.startsWith('http') ? valor : `https://${valor}`} target="_blank" rel="noreferrer" className="underline">
+    <div className="flex min-w-0 gap-2">
+      <dt className="shrink-0 text-stone-500">{nome}:</dt>
+      <dd className="min-w-0">
+        {href ? (
+          <a href={href} target={externo ? '_blank' : undefined} rel={externo ? 'noreferrer' : undefined} className="underline">
             {valor}
           </a>
         ) : (
           valor
         )}
+        {selo && (
+          <span className={`ml-2 inline-block rounded px-1.5 py-0.5 text-xs ${selo.cor}`}>Confiança {selo.texto}</span>
+        )}
+        {confianca?.motivo && <p className="mt-1 text-xs text-stone-600">{confianca.motivo}</p>}
       </dd>
     </div>
   )
@@ -85,8 +106,12 @@ function Detalhes({ lead, aoAtualizar }: { lead: Lead; aoAtualizar: (lead: Lead)
   const [aviso, setAviso] = useState('')
   const [erro, setErro] = useState<ErroApi | null>(null)
   const [copiada, setCopiada] = useState(false)
+  const [erroCopia, setErroCopia] = useState(false)
+  const [editando, setEditando] = useState(false)
 
   async function analisar() {
+    if (lead.mensagem.trim() && lead.mensagem !== lead.ia?.mensagem
+      && !window.confirm('A análise vai trocar a mensagem atual. Continuar?')) return
     setAnalisando(true)
     setAviso('')
     setErro(null)
@@ -102,9 +127,15 @@ function Detalhes({ lead, aoAtualizar }: { lead: Lead; aoAtualizar: (lead: Lead)
   }
 
   async function copiar() {
-    await navigator.clipboard.writeText(lead.mensagem)
-    setCopiada(true)
-    setTimeout(() => setCopiada(false), 2000)
+    setErroCopia(false)
+    try {
+      await navigator.clipboard.writeText(lead.mensagem)
+      setCopiada(true)
+      setTimeout(() => setCopiada(false), 2000)
+    } catch {
+      setCopiada(false)
+      setErroCopia(true)
+    }
   }
 
   async function mudarEtapa(etapa: string) {
@@ -117,10 +148,12 @@ function Detalhes({ lead, aoAtualizar }: { lead: Lead; aoAtualizar: (lead: Lead)
   }
 
   const numero = (lead.whatsapp || lead.telefone || '').replace(/\D/g, '')
+  const textoWhatsApp = lead.mensagem ? `?text=${encodeURIComponent(lead.mensagem)}` : ''
+  const ia = lead.ia
 
   return (
-    <div className="space-y-4 border-t border-stone-100 bg-stone-50 px-4 py-4 text-sm">
-      <label className="flex items-center gap-2">
+    <div className="min-w-0 space-y-4 border-t border-stone-100 bg-stone-50 px-4 py-4 text-sm [overflow-wrap:anywhere]">
+      <label className="flex flex-wrap items-center gap-2">
         Etapa
         <select value={lead.etapa} onChange={(e) => mudarEtapa(e.target.value)} className="rounded-md border border-stone-300 bg-white px-2 py-1">
           {Object.entries(NOME_ETAPA).map(([v, n]) => (
@@ -133,22 +166,36 @@ function Detalhes({ lead, aoAtualizar }: { lead: Lead; aoAtualizar: (lead: Lead)
           <span className="text-xs text-stone-500">último contato {new Date(lead.ultimo_contato_em).toLocaleDateString('pt-BR')}</span>
         )}
       </label>
-      <dl className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
-        <Campo nome="Telefone" valor={lead.telefone} />
-        <Campo nome="WhatsApp" valor={lead.whatsapp} />
-        <Campo nome="Site" valor={lead.site} link />
-        <Campo nome="Instagram" valor={lead.instagram} />
-        <Campo nome="Endereço" valor={lead.endereco} />
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2">
+        <Campo nome={NOMES_CONTATO.telefone} valor={lead.telefone} href={linkTelefone(lead.telefone)} confianca={lead.confianca?.telefone} />
+        <Campo nome={NOMES_CONTATO.whatsapp} valor={lead.whatsapp} confianca={lead.confianca?.whatsapp} />
+        <Campo nome={NOMES_CONTATO.site} valor={lead.site} href={linkSite(lead.site)} confianca={lead.confianca?.site} />
+        <Campo nome={NOMES_CONTATO.instagram} valor={lead.instagram} href={linkInstagram(lead.instagram)} confianca={lead.confianca?.instagram} />
+        <Campo nome={NOMES_CONTATO.endereco} valor={lead.endereco} confianca={lead.confianca?.endereco} />
       </dl>
 
-      {lead.motivos.length > 0 && (
+      <div>
+        <p className="font-medium">Análise da IA</p>
+        {ia ? (
+          <div className="mt-1 space-y-1 text-stone-700">
+            {ia.resumo && <p className="whitespace-pre-line">{ia.resumo}</p>}
+            <p>Parece ativa: {ATIVIDADE[ia.parece_ativa] ?? ATIVIDADE.incerto}</p>
+            {ia.motivo_ativa && <p className="whitespace-pre-line">{ia.motivo_ativa}</p>}
+          </div>
+        ) : (
+          <p className="mt-1 text-stone-600">Ainda não analisado. Clique em Analisar com IA.</p>
+        )}
+      </div>
+
+      {(lead.motivos.length > 0 || ia?.explicacao_nota) && (
         <div>
           <p className="font-medium">Por que essa nota</p>
-          <ul className="mt-1 list-disc pl-5 text-stone-700">
-            {lead.motivos.map((m) => (
-              <li key={m}>{m}</li>
-            ))}
-          </ul>
+          {ia?.explicacao_nota && <p className="mt-1 whitespace-pre-line text-stone-700">{ia.explicacao_nota}</p>}
+          {lead.motivos.length > 0 && (
+            <ul className="mt-1 list-disc pl-5 text-stone-700">
+              {lead.motivos.map((m) => <li key={m}>{m}</li>)}
+            </ul>
+          )}
         </div>
       )}
       {lead.rede && <p className="text-amber-800">Parece ser rede ou franquia{lead.motivo_rede ? `: ${lead.motivo_rede}` : ''}.</p>}
@@ -164,19 +211,24 @@ function Detalhes({ lead, aoAtualizar }: { lead: Lead; aoAtualizar: (lead: Lead)
       <div className="flex flex-wrap items-center gap-2">
         <button
           onClick={analisar}
-          disabled={analisando}
+          disabled={analisando || editando}
           className="rounded-md bg-stone-900 px-3 py-1.5 text-white hover:bg-stone-700 disabled:opacity-50"
         >
           {analisando ? 'Analisando…' : 'Analisar com IA'}
         </button>
+        {!editando && (
+          <button type="button" onClick={() => setEditando(true)} disabled={analisando} className="rounded-md border border-stone-300 bg-white px-3 py-1.5 hover:bg-stone-100 disabled:opacity-50">
+            Corrigir dados
+          </button>
+        )}
         {lead.mensagem && (
           <button onClick={copiar} className="rounded-md border border-stone-300 bg-white px-3 py-1.5 hover:bg-stone-100">
             {copiada ? 'Copiada' : 'Copiar mensagem'}
           </button>
         )}
-        {numero && lead.mensagem && (
+        {numero && (
           <a
-            href={`https://wa.me/${numero}?text=${encodeURIComponent(lead.mensagem)}`}
+            href={`https://wa.me/${numero}${textoWhatsApp}`}
             target="_blank"
             rel="noreferrer"
             className="rounded-md border border-stone-300 bg-white px-3 py-1.5 hover:bg-stone-100"
@@ -185,6 +237,8 @@ function Detalhes({ lead, aoAtualizar }: { lead: Lead; aoAtualizar: (lead: Lead)
           </a>
         )}
       </div>
+      {editando && <EditarLead lead={lead} aoAtualizar={aoAtualizar} aoFechar={() => setEditando(false)} />}
+      {erroCopia && <p role="alert" className="text-red-700">Não consegui copiar a mensagem.</p>}
       {analisando && <p className="text-stone-500">Olhando o site e escrevendo a mensagem. Pode levar até 1 minuto.</p>}
       {aviso && <p className="text-amber-800">{aviso}</p>}
       {erro && (

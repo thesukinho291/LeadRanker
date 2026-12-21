@@ -67,6 +67,7 @@ export function montarLinhas(
       {
         telefoneMapa: telefone,
         telefonesSite: analise?.telefonesSite ?? [],
+        whatsapp: antigo?.whatsapp ?? null,
         whatsappSite: analise?.whatsappSite ?? null,
         editadoEm: emp.editadoEm,
         site,
