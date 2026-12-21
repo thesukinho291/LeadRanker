@@ -103,7 +103,7 @@ export function Leads() {
         <Vidro className="barra-lista">
           <div className="grid grid-cols-3 gap-1">
             <select value={classificacao} onChange={mudar(setClassificacao, confirmar)} className="filtro-vidro" aria-label="Classificação">
-              <option value="">Todas as notas</option>
+              <option value="">Notas</option>
               {Object.entries(NOME_CLASSIFICACAO).map(([v, n]) => (
                 <option key={v} value={v}>
                   {n}
@@ -111,7 +111,7 @@ export function Leads() {
               ))}
             </select>
             <select value={etapa} onChange={mudar(setEtapa, confirmar)} className="filtro-vidro" aria-label="Etapa">
-              <option value="">Todas as etapas</option>
+              <option value="">Etapas</option>
               {Object.entries(NOME_ETAPA).map(([v, n]) => (
                 <option key={v} value={v}>
                   {n}
@@ -119,7 +119,7 @@ export function Leads() {
               ))}
             </select>
             <select value={notaMin} onChange={mudar(setNotaMin, confirmar)} className="filtro-vidro" aria-label="Nota mínima">
-              <option value="">Qualquer nota</option>
+              <option value="">Nota mín.</option>
               <option value="70">70 ou mais</option>
               <option value="50">50 ou mais</option>
               <option value="30">30 ou mais</option>

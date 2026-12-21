@@ -59,7 +59,7 @@
   color-scheme: light;
   --cor-aba: var(--color-placa);
   --cor-enviado: #14532d;
-  --vidro: rgb(255 255 255 / 52%);
+  --vidro: rgb(255 255 255 / 68%);
   --vidro-cheio: rgb(255 255 255 / 62%);
   --vidro-liso: #fff;
   --vidro-borda: var(--color-borda);
