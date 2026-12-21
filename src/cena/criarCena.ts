@@ -78,7 +78,8 @@ export function criarCena(canvas:HTMLCanvasElement){
   }
   canvas.addEventListener('webglcontextlost', perder)
   canvas.addEventListener('webglcontextrestored', voltar)
-  document.fonts.ready.then(()=>{
+  // Pede a fonte de verdade: a página pode não usar esse nome em lugar nenhum.
+  document.fonts.load('800 100px "Archivo Variable"').catch(()=>{}).then(()=>{
     if(!fim){
       s.traverse(o=>o.userData.pintar?.())
       pedir()
@@ -87,6 +88,7 @@ export function criarCena(canvas:HTMLCanvasElement){
   redimensionar()
   return {
     progresso(v:number){
+      if(!Number.isFinite(v))return
       meta=T.MathUtils.clamp(v, 0, 1)
       pedir()
     },

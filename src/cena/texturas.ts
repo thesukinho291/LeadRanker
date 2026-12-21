@@ -84,10 +84,12 @@ export function cartaz(p:T.Object3D){
     ctx.lineCap='round'
     ctx.lineWidth=14
     ctx.strokeStyle='#a6331d'
-    ctx.beginPath()
-    ctx.moveTo(32, 180)
-    ctx.lineTo(32+445*Math.min(1, etapa/20), 180-3.4*Math.min(20, etapa))
-    ctx.stroke()
+    if(etapa>0){
+      ctx.beginPath()
+      ctx.moveTo(32, 180)
+      ctx.lineTo(32+445*Math.min(1, etapa/20), 180-3.4*Math.min(20, etapa))
+      ctx.stroke()
+    }
     ctx.beginPath()
     ctx.rect(0, 234, Math.max(0, etapa-20)*26, 315)
     ctx.clip()
