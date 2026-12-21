@@ -33,6 +33,9 @@ body {
   width: min(24rem, calc(100% - 24px));
   margin-inline: auto;
   padding: 5px;
+}
+
+:is(.vidro, .dock) {
   border: 1px solid var(--color-borda);
   border-top-color: #fff;
   border-radius: 22px;
@@ -41,7 +44,7 @@ body {
 }
 
 @supports (backdrop-filter: blur(20px)) or (-webkit-backdrop-filter: blur(20px)) {
-  .dock {
+  :is(.vidro, .dock) {
     background: rgba(255, 255, 255, .58);
     -webkit-backdrop-filter: blur(20px) saturate(180%);
     backdrop-filter: blur(20px) saturate(180%);
@@ -124,7 +127,7 @@ body {
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .dock {
+  :is(.vidro, .dock) {
     background: #fff;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -169,7 +172,7 @@ body {
 }
 
 @media (forced-colors: active) {
-  .dock {
+  :is(.vidro, .dock) {
     border-color: CanvasText;
     background: Canvas;
     -webkit-backdrop-filter: none;

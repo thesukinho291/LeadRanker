@@ -1,15 +1,16 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { Layout } from './componentes/Layout'
 import { api } from './lib/api'
 import { useSessao } from './lib/sessao'
 import { Buscar } from './paginas/Buscar'
-import { Entrar } from './paginas/Entrar'
 import { Leads } from './paginas/Leads'
 import { Integracao } from './paginas/Integracao'
 import { CrmTeste } from './paginas/CrmTeste'
 import { Api } from './paginas/Api'
 import { MeuPerfil } from './paginas/MeuPerfil'
+
+const Apresentacao = lazy(() => import('./paginas/Apresentacao'))
 
 export function App() {
   const sessao = useSessao()
@@ -30,7 +31,11 @@ export function App() {
   }, [usuarioId, anonimo])
 
   if (sessao === undefined) return null
-  if (!sessao) return <Entrar />
+  if (!sessao) return (
+    <Suspense fallback={<div className="min-h-svh bg-cal" />}>
+      <Apresentacao />
+    </Suspense>
+  )
   if (anonimo && demoPronta !== sessao.user.id) {
     return <p className="p-8 text-sm text-stone-600">Preparando a demonstração…</p>
   }
