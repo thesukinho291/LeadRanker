@@ -16,6 +16,7 @@ export function Leads() {
   const [dados, setDados] = useState<{ leads: Lead[]; total: number } | null>(null)
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState('')
+  const [recarga, setRecarga] = useState(0)
 
   useEffect(() => {
     let vivo = true
@@ -32,11 +33,16 @@ export function Leads() {
         setDados(null)
         setErro(e.message)
       })
-      .finally(() => vivo && setCarregando(false))
+      .finally(() => {
+        if (!vivo) return
+        // Lista nova, seleção nova: nada fica marcado fora da vista.
+        setSelecionados(new Set())
+        setCarregando(false)
+      })
     return () => {
       vivo = false
     }
-  }, [classificacao, etapa, notaMin, pagina])
+  }, [classificacao, etapa, notaMin, pagina, recarga])
 
   function mudar(set: (v: string) => void, confirmar: () => boolean) {
     return (e: { target: { value: string } }) => {
@@ -58,6 +64,8 @@ export function Leads() {
 
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set())
   const [enviando, setEnviando] = useState(false)
+  const [excluindo, setExcluindo] = useState(false)
+  const ocupado = enviando || excluindo || carregando
   const [resultado, setResultado] = useState<{ texto: string; erro?: boolean } | null>(null)
 
   function marcar(id: string) {
@@ -70,7 +78,7 @@ export function Leads() {
   }
 
   async function enviar(forcar = false) {
-    if (enviando || selecionados.size === 0 || selecionados.size > 10) return
+    if (ocupado || selecionados.size === 0 || selecionados.size > 10) return
     setEnviando(true)
     setResultado(null)
     type Resposta = { criados: Array<{ status: string }>; ignorados: Array<{ motivo: string }> }
@@ -92,11 +100,32 @@ export function Leads() {
     }
   }
 
+  async function excluir() {
+    const ids = [...selecionados]
+    if (ocupado || !dados || ids.length === 0) return
+    const quais = ids.length === 1 ? `"${dados.leads.find((l) => l.id === ids[0])?.nome}"` : `${ids.length} leads`
+    if (!window.confirm(`Excluir ${quais}? Os envios ao CRM também somem do histórico, e não dá para desfazer.`)) return
+    setExcluindo(true)
+    setResultado(null)
+    try {
+      const { excluidos } = await api<{ excluidos: string[] }>('POST', '/leads/excluir', { lead_ids: ids })
+      setResultado({ texto: excluidos.length === 1 ? '1 lead excluído.' : `${excluidos.length} leads excluídos.` })
+      setSelecionados(new Set())
+      // A última página pode ter ficado vazia.
+      if (pagina > 1 && excluidos.length >= dados.leads.length) setPagina(pagina - 1)
+    } catch (e) {
+      setResultado({ erro: true, texto: (e as Error).message })
+    } finally {
+      setRecarga((n) => n + 1)
+      setExcluindo(false)
+    }
+  }
+
   const paginas = dados ? Math.max(1, Math.ceil(dados.total / POR_PAGINA)) : 1
 
   return (
     <MesaLeads leads={dados?.leads ?? []} aoAtualizar={atualizar} selecionados={selecionados}
-      aoMarcar={marcar} marcacaoBloqueada={enviando}
+      aoMarcar={marcar} marcacaoBloqueada={ocupado}
       cabecalho={() => <>
         <div className="flex items-baseline gap-3">
           <h1 className="titulo-tela">Leads</h1>
@@ -112,7 +141,7 @@ export function Leads() {
       barra={(confirmar) => <>
         <Vidro className="barra-lista">
           <div className="grid grid-cols-3 gap-1">
-            <select value={classificacao} onChange={mudar(setClassificacao, confirmar)} className="filtro-vidro" aria-label="Classificação">
+            <select value={classificacao} onChange={mudar(setClassificacao, confirmar)} disabled={enviando || excluindo} className="filtro-vidro" aria-label="Classificação">
               <option value="">Notas</option>
               {Object.entries(NOME_CLASSIFICACAO).map(([v, n]) => (
                 <option key={v} value={v}>
@@ -120,7 +149,7 @@ export function Leads() {
                 </option>
               ))}
             </select>
-            <select value={etapa} onChange={mudar(setEtapa, confirmar)} className="filtro-vidro" aria-label="Etapa">
+            <select value={etapa} onChange={mudar(setEtapa, confirmar)} disabled={enviando || excluindo} className="filtro-vidro" aria-label="Etapa">
               <option value="">Etapas</option>
               {Object.entries(NOME_ETAPA).map(([v, n]) => (
                 <option key={v} value={v}>
@@ -128,7 +157,7 @@ export function Leads() {
                 </option>
               ))}
             </select>
-            <select value={notaMin} onChange={mudar(setNotaMin, confirmar)} className="filtro-vidro" aria-label="Nota mínima">
+            <select value={notaMin} onChange={mudar(setNotaMin, confirmar)} disabled={enviando || excluindo} className="filtro-vidro" aria-label="Nota mínima">
               <option value="">Nota mín.</option>
               <option value="70">70 ou mais</option>
               <option value="50">50 ou mais</option>
@@ -137,12 +166,18 @@ export function Leads() {
           </div>
         {selecionados.size > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 p-1">
-            <button onClick={() => enviar()} disabled={enviando || selecionados.size > 10} className="botao-principal">
+            <button onClick={() => enviar()} disabled={ocupado || selecionados.size > 10} className="botao-principal">
               {enviando ? 'Enviando…' : `Enviar ${selecionados.size} ao CRM`}
             </button>
-            <button onClick={() => enviar(true)} disabled={enviando || selecionados.size > 10} className="botao">Enviar de novo</button>
-            <button onClick={() => setSelecionados(new Set())} disabled={enviando} className="botao">Limpar</button>
-            {selecionados.size > 10 && <p role="alert" className="text-sm text-red-700">No máximo 10 por vez.</p>}
+            <button onClick={() => enviar(true)} disabled={ocupado || selecionados.size > 10} className="botao">Enviar de novo</button>
+            {dados && selecionados.size < dados.leads.length && (
+              <button onClick={() => setSelecionados(new Set(dados.leads.map((l) => l.id)))} disabled={ocupado} className="botao">Marcar todos</button>
+            )}
+            <button onClick={() => setSelecionados(new Set())} disabled={ocupado} className="botao">Limpar</button>
+            <button onClick={() => confirmar() && excluir()} disabled={ocupado} className="botao text-red-700">
+              {excluindo ? 'Excluindo…' : `Excluir ${selecionados.size}`}
+            </button>
+            {selecionados.size > 10 && <p role="alert" className="text-sm text-red-700">Para o CRM, no máximo 10 por vez.</p>}
           </div>
         )}
         </Vidro>
@@ -153,13 +188,13 @@ export function Leads() {
       </>}
       rodape={(confirmar) => paginas > 1 && (
             <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
-              <button disabled={pagina === 1} onClick={() => confirmar() && irPara(pagina - 1)} className="botao">
+              <button disabled={ocupado || pagina === 1} onClick={() => confirmar() && irPara(pagina - 1)} className="botao">
                 Anterior
               </button>
               <span className="text-stone-500">
                 Página {pagina} de {paginas}
               </span>
-              <button disabled={pagina >= paginas} onClick={() => confirmar() && irPara(pagina + 1)} className="botao">
+              <button disabled={ocupado || pagina >= paginas} onClick={() => confirmar() && irPara(pagina + 1)} className="botao">
                 Próxima
               </button>
             </div>

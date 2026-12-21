@@ -36,6 +36,7 @@ function montar(extra: Partial<DepsAnalise> = {}, mudancas: Lead = {}) {
       atualizacoes.push(valores)
       return { ...lead, ...valores }
     },
+    excluir: async () => [],
   }
   const analise: DepsAnalise = {
     lerPerfil: async () => perfilCompleto,

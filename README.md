@@ -83,6 +83,12 @@ curl -X POST https://SEU-ENDERECO/api/leads/enviar \
   -H "Content-Type: application/json" \
   -d '{"lead_ids": ["ID_DO_LEAD"]}'
 
+# excluir leads (até 50 por vez, não tem volta)
+curl -X POST https://SEU-ENDERECO/api/leads/excluir \
+  -H "Authorization: Bearer lr_SUA_CHAVE" \
+  -H "Content-Type: application/json" \
+  -d '{"lead_ids": ["ID_DO_LEAD"]}'
+
 # envios que deram erro
 curl "https://SEU-ENDERECO/api/envios?status=erro_definitivo" \
   -H "Authorization: Bearer lr_SUA_CHAVE"

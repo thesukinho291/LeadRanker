@@ -29,6 +29,7 @@ function montar(extra: Lead = {}) {
       gravados.push(valores)
       return { ...lead, ...valores }
     },
+    excluir: async () => [],
   }
   const app = new Hono<Ambiente>()
   app.route('/leads', criarRotasLeads({ autenticar, repo, agora: () => agora }))

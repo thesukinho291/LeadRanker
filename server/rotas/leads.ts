@@ -1,4 +1,4 @@
-// Rotas de leads: listar, ver um lead e analisar. Todas pedem login (token de sessão ou chave lr_).
+// Rotas de leads: listar, ver, editar, excluir, enviar e analisar. Todas pedem login (token de sessão ou chave lr_).
 import { Hono, type MiddlewareHandler } from 'hono'
 import { z } from 'zod'
 import { autenticar as autenticarPadrao } from '../auth/autenticar.js'
@@ -6,7 +6,7 @@ import { lerCorpoJson } from '../http/corpo.js'
 import { responderErro } from '../http/erro.js'
 import { validar } from '../http/validar.js'
 import { analisarLead, depsAnalisePadrao, perfilCompleto, type DepsAnalise, notaDoLead } from '../leads/analisarLead.js'
-import { repositorioLeads, type Lead, type RepositorioLeads } from '../leads/repositorio.js'
+import { POR_PAGINA, repositorioLeads, type Lead, type RepositorioLeads } from '../leads/repositorio.js'
 import { mensagemLimite } from '../limites.js'
 import { avaliarConfianca } from '../qualidade/confianca.js'
 import { normalizarTelefone } from '../qualidade/telefone.js'
@@ -52,6 +52,16 @@ const edicaoLead = z.strictObject(
   },
 )
 
+const exclusao = z.strictObject(
+  {
+    lead_ids: z
+      .array(z.uuid('Id de lead inválido.'), { error: 'Mande lead_ids: a lista de ids dos leads.' })
+      .min(1, 'Mande pelo menos um lead.')
+      .max(POR_PAGINA, `No máximo ${POR_PAGINA} leads por vez.`),
+  },
+  { error: (p) => (p.code === 'unrecognized_keys' ? `Campo que não existe: ${p.keys.join(', ')}.` : undefined) },
+)
+
 const CAMPOS_CONTATO = ['telefone', 'whatsapp', 'site', 'instagram', 'endereco'] as const
 const SEM_DDD = {
   telefone: 'Telefone precisa ter DDD, ex.: (15) 99876-5432.',
@@ -87,6 +97,16 @@ export function criarRotasLeads(deps: DepsLeads = { autenticar: autenticarPadrao
   })
 
   rotas.post('/enviar', (c) => enviarLeads(c, deps.envios ?? depsEnviosPadrao))
+
+  rotas.post('/excluir', async (c) => {
+    const corpo = await lerCorpoJson(c)
+    if (!corpo.ok) return corpo.resposta
+    const v = validar(c, exclusao, corpo.dados)
+    if (!v.ok) return v.resposta
+    const excluidos = await deps.repo.excluir(c.get('ownerId'), [...new Set(v.dados.lead_ids)])
+    if (excluidos.length === 0) return responderErro(c, 404, 'lead_nao_encontrado', 'Não achei esses leads.')
+    return c.json({ excluidos })
+  })
 
   // PATCH: muda só os campos que vierem. Dado de contato corrigido à mão passa a valer como "editado por você".
   rotas.patch('/:id', async (c) => {
