@@ -61,6 +61,8 @@ function analiseIa(nome: string, nicho: string, nivel: ResultadoIa['combina']['n
   }, { dados: '', fatos: provaCombina, textos: atividade })
 }
 
+const TELEFONE_PARA_CONTA = '(15) 99876-5432'
+
 export function dadosDaDemo(ownerId: string, origem: string, agora: Date): DadosDemo {
   const quando = (minutosAtras: number) => new Date(agora.getTime() - minutosAtras * 60_000).toISOString()
 
@@ -85,7 +87,8 @@ export function dadosDaDemo(ownerId: string, origem: string, agora: Date): Dados
     const motivoRede = rede ? 'O nome começa com "Rede".' : ''
     const camposPreenchidosOsm = 4 + (i % 4)
     const nota = calcularNota({
-      telefone, whatsapp: whatsapp ?? '', instagram, site: siteAnalise, rede, motivoRede,
+      // Os números da demonstração não existem de propósito; na conta entram como se fossem válidos.
+      telefone: TELEFONE_PARA_CONTA, whatsapp: whatsapp ? TELEFONE_PARA_CONTA : '', instagram, site: siteAnalise, rede, motivoRede,
       camposPreenchidosOsm, editadoEm, agora, confianca, ia,
     })
     return {
