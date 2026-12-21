@@ -11,6 +11,9 @@ export function criarCena(canvas:HTMLCanvasElement){
   const r=new T.WebGLRenderer({canvas, antialias:true}), s=new T.Scene(), c=new T.PerspectiveCamera(44, 1, .1, 180)
   r.shadowMap.enabled=true
   r.shadowMap.type=T.PCFShadowMap
+  // A maquete não se mexe: a sombra só é refeita quando as plaquinhas aparecem.
+  r.shadowMap.autoUpdate=false
+  let sombraDe=-1
   const estudio=luz(s, r), kit=oficina()
   s.add(kit.raiz)
   rua(kit)
@@ -32,6 +35,10 @@ export function criarCena(canvas:HTMLCanvasElement){
     const borda=28*Math.min(T.MathUtils.smoothstep(p, 0, .2), 1-T.MathUtils.smoothstep(p, .8, 1))
     canvas.style.maskImage=c.aspect>1.15&&borda>0?'linear-gradient(to right, transparent '+borda+'%, black '+(borda+18)+'%)':mascara
     const f=T.MathUtils.smoothstep(p, .07, .22)
+    if(f!==sombraDe){
+      sombraDe=f
+      r.shadowMap.needsUpdate=true
+    }
     notas.forEach(g=>{
       g.rotation.z=reduz.matches?0:.12*Math.sin(f*11)*(1-f)**2
       g.visible=f>0
@@ -65,6 +72,7 @@ export function criarCena(canvas:HTMLCanvasElement){
   }
   function voltar(){
     perda=false
+    sombraDe=-1
     estudio.restaurar()
     redimensionar()
   }
