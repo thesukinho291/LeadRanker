@@ -1,7 +1,9 @@
 // Dados de exemplo da demonstração. Tudo inventado: empresas fictícias, sites .exemplo
 // e telefones que não existem (+5515900000…), para nunca mandar mensagem para alguém de verdade.
 import { randomBytes, randomUUID } from 'node:crypto'
-import { classificar } from '../nota/calcularNota.js'
+import { calcularNota } from '../nota/calcularNota.js'
+import { descartarInventado, type ResultadoIa } from '../ia/validar.js'
+import type { AnaliseSite } from '../site/analisarSite.js'
 import { avaliarConfianca } from '../qualidade/confianca.js'
 
 export type LeadDemo = { id: string; telefone: string; [campo: string]: unknown }
@@ -14,34 +16,24 @@ export type DadosDemo = {
   tentativas: Record<string, unknown>[]
 }
 
-// nome, tipo de negócio, nota, site, instagram, endereço, etapa
-const EMPRESAS: [string, string, number, string, string, string, string][] = [
-  ['Padaria Exemplo do Centro', 'padaria', 88, '', '@padariaexemplo', 'Rua Fictícia, 100 - Centro', 'respondeu'],
-  ['Pet Shop Modelo da Vila', 'pet shop', 84, '', '@petmodelo', 'Avenida Inventada, 250 - Vila Exemplo', 'contatado'],
-  ['Salão Beleza de Mentira', 'salão de beleza', 79, 'belezademente.exemplo', '@belezademente', 'Rua dos Testes, 12 - Jardim Demo', 'contatado'],
-  ['Oficina Ficção Auto', 'oficina mecânica', 74, '', '', 'Rua Imaginária, 900 - Distrito Modelo', 'fechou'],
-  ['Açougue Teste Bom Corte', 'açougue', 71, '', '@bomcorteteste', 'Rua Fictícia, 31 - Centro', 'novo'],
-  ['Floricultura Jardim Inventado', 'floricultura', 66, 'jardiminventado.exemplo', '@jardiminventado', 'Avenida Exemplo, 77 - Vila Demo', 'contatado'],
-  ['Academia Corpo Exemplo', 'academia', 63, 'corpoexemplo.exemplo', '@corpoexemplo', 'Rua Modelo, 400 - Parque Teste', 'novo'],
-  ['Lanchonete Sabor de Teste', 'lanchonete', 58, '', '@sabordeteste', 'Rua de Mentira, 15 - Centro', 'novo'],
-  ['Papelaria Folha Fictícia', 'papelaria', 55, '', '', 'Avenida Inventada, 820 - Vila Exemplo', 'novo'],
-  ['Barbearia Navalha Demo', 'barbearia', 52, '', '@navalhademo', 'Rua dos Testes, 66 - Jardim Demo', 'novo'],
-  ['Mercadinho Exemplo do Bairro', 'mercado', 47, 'mercadinhoexemplo.exemplo', '', 'Rua Imaginária, 5 - Parque Teste', 'novo'],
-  ['Clínica Sorriso Inventado', 'dentista', 43, 'sorrisoinventado.exemplo', '@sorrisoinventado', 'Avenida Exemplo, 1500 - Centro', 'novo'],
-  ['Loja Moda de Teste', 'loja de roupas', 38, 'modateste.exemplo', '@modateste', 'Rua Modelo, 210 - Vila Demo', 'novo'],
-  ['Chaveiro Chave Fictícia', 'chaveiro', 33, '', '', 'Endereço não informado', 'novo'],
-  ['Rede Supermercados Demo', 'mercado', 24, 'redesupermercadosdemo.exemplo', '@redesupdemo', 'Avenida Inventada, 3000 - Distrito Modelo', 'perdido'],
+// nome, tipo de negócio, encaixe com a oferta, site, instagram, endereço, etapa
+const EMPRESAS: [string, string, ResultadoIa['combina']['nivel'], string, string, string, string][] = [
+  ['Padaria Exemplo do Centro', 'padaria', 'alta', '', '@padariaexemplo', 'Rua Fictícia, 100 - Centro', 'respondeu'],
+  ['Pet Shop Modelo da Vila', 'pet shop', 'alta', '', '@petmodelo', 'Avenida Inventada, 250 - Vila Exemplo', 'contatado'],
+  ['Salão Beleza de Mentira', 'salão de beleza', 'alta', 'belezademente.exemplo', '@belezademente', 'Rua dos Testes, 12 - Jardim Demo', 'contatado'],
+  ['Oficina Ficção Auto', 'oficina mecânica', 'alta', '', '', 'Rua Imaginária, 900 - Distrito Modelo', 'fechou'],
+  ['Açougue Teste Bom Corte', 'açougue', 'alta', '', '@bomcorteteste', 'Rua Fictícia, 31 - Centro', 'novo'],
+  ['Floricultura Jardim Inventado', 'floricultura', 'media', 'jardiminventado.exemplo', '@jardiminventado', 'Avenida Exemplo, 77 - Vila Demo', 'contatado'],
+  ['Academia Corpo Exemplo', 'academia', 'media', 'corpoexemplo.exemplo', '@corpoexemplo', 'Rua Modelo, 400 - Parque Teste', 'novo'],
+  ['Lanchonete Sabor de Teste', 'lanchonete', 'media', '', '@sabordeteste', 'Rua de Mentira, 15 - Centro', 'novo'],
+  ['Papelaria Folha Fictícia', 'papelaria', 'media', '', '', 'Avenida Inventada, 820 - Vila Exemplo', 'novo'],
+  ['Barbearia Navalha Demo', 'barbearia', 'media', '', '@navalhademo', 'Rua dos Testes, 66 - Jardim Demo', 'novo'],
+  ['Mercadinho Exemplo do Bairro', 'mercado', 'baixa', 'mercadinhoexemplo.exemplo', '', 'Rua Imaginária, 5 - Parque Teste', 'novo'],
+  ['Clínica Sorriso Inventado', 'dentista', 'baixa', 'sorrisoinventado.exemplo', '@sorrisoinventado', 'Avenida Exemplo, 1500 - Centro', 'novo'],
+  ['Loja Moda de Teste', 'loja de roupas', 'baixa', 'modateste.exemplo', '@modateste', 'Rua Modelo, 210 - Vila Demo', 'novo'],
+  ['Chaveiro Chave Fictícia', 'chaveiro', 'baixa', '', '', 'Endereço não informado', 'novo'],
+  ['Rede Supermercados Demo', 'mercado', 'baixa', 'redesupermercadosdemo.exemplo', '@redesupdemo', 'Avenida Inventada, 3000 - Distrito Modelo', 'perdido'],
 ]
-
-function motivos(site: string, instagram: string, endereco: string, rede: boolean) {
-  return [
-    'Possui telefone para contato.',
-    endereco.startsWith('Endereço não') ? 'Sem endereço cadastrado.' : 'Possui endereço cadastrado.',
-    site ? 'Tem site, mas sem botão de WhatsApp.' : 'Não tem site: dá para oferecer um.',
-    instagram ? 'Tem Instagram.' : 'Não possui Instagram cadastrado no OpenStreetMap.',
-    rede ? 'Parece ser uma grande rede.' : 'Não parece ser uma grande rede.',
-  ]
-}
 
 function mensagem(nome: string, site: string) {
   return (
@@ -51,28 +43,28 @@ function mensagem(nome: string, site: string) {
 }
 
 // O mesmo formato que a IA devolve de verdade (server/ia/validar.ts).
-function analiseIa(nome: string, nicho: string, nota: number, site: string, rede: boolean, texto: string) {
-  return {
-    resumo: site
-      ? `${nome} trabalha com ${nicho} em Sorocaba. O site mostra os serviços e o endereço, mas não tem botão de WhatsApp.`
-      : `${nome} trabalha com ${nicho} em Sorocaba. Não achei site, só o cadastro no mapa.`,
-    parece_ativa: site ? 'sim' : 'incerto',
-    motivo_ativa: site ? 'O site está no ar e tem telefone.' : 'Só tenho o cadastro do mapa para olhar.',
-    explicacao_nota: rede
-      ? 'Nota baixa porque parece ser uma grande rede.'
-      : nota >= 50
-        ? `Vale o contato: tem telefone e ${site ? 'o site pode melhorar' : 'não tem site'}.`
-        : 'Tem telefone, mas falta coisa para saber se vale o contato.',
+function analiseIa(nome: string, nicho: string, nivel: ResultadoIa['combina']['nivel'], texto: string, atividade: string, provaCombina: string): ResultadoIa {
+  const fechada = atividade === 'Unidade encerrada definitivamente.'
+  return descartarInventado({
+    resumo: nome + ' trabalha com ' + nicho + ' em Sorocaba.',
+    parece_ativa: fechada ? 'nao' : 'sim',
+    motivo_ativa: atividade,
+    prova_ativa: atividade,
+    combina: {
+      nivel,
+      motivo: nivel === 'alta' ? 'Um catálogo online pode ajudar.' : nivel === 'media' ? 'Um site pode reunir os serviços e contatos.' : 'O negócio já tem um canal para divulgar o que oferece.',
+      prova: provaCombina,
+    },
     mensagem: texto,
     telefone_normalizado: null,
     instagram_normalizado: null,
-  }
+  }, atividade + '\n' + provaCombina)
 }
 
 export function dadosDaDemo(ownerId: string, origem: string, agora: Date): DadosDemo {
   const quando = (minutosAtras: number) => new Date(agora.getTime() - minutosAtras * 60_000).toISOString()
 
-  const leads: LeadDemo[] = EMPRESAS.map(([nome, nicho, nota, site, instagram, endereco, etapa], i) => {
+  const leads: LeadDemo[] = EMPRESAS.map(([nome, nicho, nivel, site, instagram, endereco, etapa], i) => {
     const rede = nome.startsWith('Rede ')
     const telefone = `+5515900000${String(i + 1).padStart(2, '0')}`
     const whatsapp = i % 3 === 0 ? telefone : null
@@ -82,6 +74,20 @@ export function dadosDaDemo(ownerId: string, origem: string, agora: Date): Dados
       { telefoneMapa: telefone, telefonesSite: site ? [telefone] : [], whatsapp, whatsappSite: whatsapp, editadoEm, site, endereco, instagram, editados: [] },
       agora,
     )
+    const atividade = rede ? 'Unidade encerrada definitivamente.' : 'Atendimento de segunda a sábado.'
+    const provaCombina = nivel === 'alta' ? 'Catálogo disponível apenas no balcão.' : nivel === 'media' ? 'Informações de serviços por telefone.' : 'Produtos divulgados em um canal próprio.'
+    const ia = analiseIa(nome, nicho, nivel, mensagem(nome, site), atividade, provaCombina)
+    const siteAnalise: AnaliseSite | null = site ? {
+      siteBasico: true, statusCode: 200, tempoResposta: 300, https: false, titulo: nome,
+      temFormulario: false, temWhatsapp: Boolean(whatsapp), temInstagram: Boolean(instagram),
+      telefonesSite: [telefone], whatsappSite: whatsapp, textoLimpo: atividade + ' ' + provaCombina, motivos: [],
+    } : null
+    const motivoRede = rede ? 'O nome começa com "Rede".' : ''
+    const camposPreenchidosOsm = 4 + (i % 4)
+    const nota = calcularNota({
+      telefone, whatsapp: whatsapp ?? '', instagram, site: siteAnalise, rede, motivoRede,
+      camposPreenchidosOsm, editadoEm, agora, confianca, ia,
+    })
     return {
       id: randomUUID(),
       osm_type: 'node',
@@ -96,14 +102,16 @@ export function dadosDaDemo(ownerId: string, origem: string, agora: Date): Dados
       nicho,
       lat: -23.5 + i * 0.002,
       lon: -47.45 - i * 0.002,
-      campos_preenchidos_osm: 4 + (i % 4),
+      campos_preenchidos_osm: camposPreenchidosOsm,
       rede,
-      motivo_rede: rede ? 'O nome começa com "Rede".' : '',
-      nota,
-      classificacao: classificar(nota),
-      motivos: motivos(site, instagram, endereco, rede),
-      mensagem: mensagem(nome, site),
-      ia: analiseIa(nome, nicho, nota, site, rede, mensagem(nome, site)),
+      motivo_rede: motivoRede,
+      nota: nota.nota,
+      nota_partes: nota.partes,
+      classificacao: nota.classificacao,
+      motivos: nota.motivos,
+      mensagem: ia.mensagem,
+      ia,
+      site_analise: siteAnalise,
       osm_editado_em: editadoEm,
       confianca,
       etapa,

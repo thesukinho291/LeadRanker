@@ -86,12 +86,15 @@ describe('PATCH /leads/:id', () => {
   })
 
   it('corrigir o contato refaz a nota e os motivos', async () => {
-    const { app, gravados } = montar({ telefone: null, nota: 1, classificacao: 'frio' })
+    const { app, gravados } = montar({
+      telefone: null, nota: 1, classificacao: 'frio', nota_partes: { contato: 0 },
+      ia: { combina: { nivel: 'media', motivo: 'Pode usar um catálogo.', prova: 'Padaria de bairro' }, parece_ativa: 'sim', prova_ativa: 'Aberta de segunda a sábado' },
+    })
     await patch(app, { telefone: '(15) 99876-5432' })
     expect(gravados[0].nota).toBeGreaterThan(30)
     expect(gravados[0].classificacao).not.toBe('frio')
     expect(gravados[0].motivos).toContain('Possui telefone para contato.')
-    expect(gravados[0].nota_partes).toHaveProperty('contato')
+    expect(gravados[0].nota_partes).toMatchObject({ falar: 30, combina: 20, provisoria: false })
   })
 
   it('trocar o site joga fora a análise do site antigo', async () => {

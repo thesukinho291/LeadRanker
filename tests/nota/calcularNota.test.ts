@@ -4,15 +4,10 @@ import { calcularNota, type DadosParaNota } from '../../server/nota/calcularNota
 import { mensagemPadrao } from '../../server/nota/mensagemPadrao'
 
 const A: DadosParaNota = {
-  telefone: '(15) 3232-1010',
-  endereco: 'Rua XV de Novembro, 100',
-  site: '',
-  instagram: '',
-  siteBasico: false,
-  siteMotivos: [],
-  rede: false,
-  motivoRede: '',
-  camposPreenchidosOsm: 4,
+  telefone: '(15) 3232-1010', whatsapp: '', instagram: '', site: null,
+  rede: false, motivoRede: '', camposPreenchidosOsm: 4, editadoEm: null,
+  agora: new Date('2026-12-16'),
+  confianca: { telefone: { nivel: 'media', origem: 'mapa', motivo: '' }, whatsapp: null, site: null, endereco: null, instagram: null },
 }
 
 describe('arredondarComoPython', () => {
@@ -24,39 +19,41 @@ describe('arredondarComoPython', () => {
 })
 
 describe('calcularNota', () => {
-  it('empresa com telefone e sem site nem Instagram fica quente', () => {
+  const ia = { combina: { nivel: 'alta' as const, motivo: 'Pode usar um catálogo.' }, parece_ativa: 'sim' as const }
+  const site = { statusCode: 200, temFormulario: true, temWhatsapp: false, telefonesSite: [] }
+
+  it('busca tem quatro partes e nota provisória', () => {
     expect(calcularNota(A)).toMatchObject({
-      nota: 84,
-      partes: { contato: 90, presenca: 75, oportunidade: 90, dados: 78 },
-      classificacao: 'quente',
+      nota: 37, classificacao: 'medio',
+      partes: { falar: 20, combina: 12, funcionando: 2, confiaveis: 3, provisoria: true },
     })
   })
 
-  it('rede perde 35 pontos e ganha o motivo no fim', () => {
-    const r = calcularNota({ ...A, rede: true, motivoRede: "nome contém 'subway'" })
-    expect(r).toMatchObject({ nota: 40, classificacao: 'medio' })
-    expect(r.motivos.at(-1)).toContain('Possível filial/rede')
+  it('contato direto com baixa confiança perde pontos', () => {
+    const baixa = calcularNota({ ...A, confianca: { ...A.confianca, telefone: { nivel: 'baixa', origem: 'mapa', motivo: '' } } })
+    expect(baixa.partes.falar).toBeLessThan(calcularNota(A).partes.falar)
   })
 
-  it('empresa sem telefone e com site e Instagram fica fria', () => {
-    const r = calcularNota({
-      ...A,
-      telefone: '',
-      endereco: 'Endereço não informado',
-      site: 'https://exemplo.com.br',
-      instagram: '@exemplo',
-      camposPreenchidosOsm: 2,
-    })
-    expect(r).toMatchObject({
-      nota: 14,
-      partes: { contato: 10, presenca: 0, oportunidade: 30, dados: 24 },
-      classificacao: 'frio',
-    })
+  it('site com contato e Instagram valem menos que telefone', () => {
+    expect(calcularNota({ ...A, telefone: '', instagram: '@exemplo', site }).partes.falar).toBe(12)
+    expect(calcularNota({ ...A, telefone: 'sem número', site: { ...site, temFormulario: false } }).partes.falar).toBe(0)
+  })
+
+  it('rede e falta de contato travam no máximo em Médio', () => {
+    const confianca = Object.fromEntries(Object.keys(A.confianca).map((c) => [c, { nivel: 'alta', origem: 'mapa', motivo: '' }])) as DadosParaNota['confianca']
+    const entrada = { ...A, ia, confianca, site: { ...site, temFormulario: false } }
+    expect(calcularNota(entrada).classificacao).toBe('quente')
+    expect(calcularNota({ ...entrada, rede: true, motivoRede: 'Nome de franquia.' })).toMatchObject({ nota: 49, classificacao: 'medio' })
+    expect(calcularNota({ ...entrada, telefone: '' })).toMatchObject({ nota: 49, classificacao: 'medio' })
+  })
+
+  it('prova de fechamento prevalece mesmo com site ativo', () => {
+    expect(calcularNota({ ...A, site, ia: { ...ia, parece_ativa: 'nao' } })).toMatchObject({ nota: 29, classificacao: 'frio' })
+    expect(calcularNota({ ...A, site, ia: { ...ia, parece_ativa: 'incerto' } }).partes.provisoria).toBe(false)
   })
 
   it('limita os motivos a 8', () => {
-    const r = calcularNota({ ...A, siteBasico: true, siteMotivos: ['Site não usa HTTPS.'], rede: true, motivoRede: 'x' })
-    expect(r.motivos.length).toBeLessThanOrEqual(8)
+    expect(calcularNota({ ...A, rede: true, motivoRede: 'Nome de franquia.' }).motivos.length).toBeLessThanOrEqual(8)
   })
 })
 

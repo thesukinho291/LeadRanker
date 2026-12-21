@@ -39,6 +39,11 @@ describe('dadosDaDemo', () => {
     }
   })
 
+  it('tem nota calculada nas quatro classificações', () => {
+    expect(new Set(d.leads.map((l) => l.classificacao))).toEqual(new Set(['quente', 'bom', 'medio', 'frio']))
+    expect(d.leads.every((l) => Boolean(l.nota_partes))).toBe(true)
+  })
+
   it('o perfil é o da Bia', () => {
     expect(d.perfil).toMatchObject({ nome: 'Bia', empresa: 'Bia Sites', oferta: 'sites para comércio local', cidade: 'Sorocaba' })
   })

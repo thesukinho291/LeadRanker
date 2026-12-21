@@ -1,29 +1,38 @@
-// Port da nota da versão desktop (src/lead_scorer.py na tag v1-desktop).
-// A nota diz o quanto vale a pena entrar em contato, não se a empresa é boa.
-import { arredondarComoPython } from './arredondar.js'
+import type { ResultadoIa } from '../ia/validar.js'
+import type { Confianca } from '../qualidade/confianca.js'
+import { normalizarTelefone } from '../qualidade/telefone.js'
+import type { AnaliseSite } from '../site/analisarSite.js'
 
 export type DadosParaNota = {
   telefone: string
-  endereco: string
-  site: string
+  whatsapp: string
   instagram: string
-  siteBasico: boolean
-  siteMotivos: string[]
+  site: Pick<AnaliseSite, 'statusCode' | 'temFormulario' | 'temWhatsapp' | 'telefonesSite'> | null
   rede: boolean
   motivoRede: string
   camposPreenchidosOsm: number
+  editadoEm: string | null
+  agora: Date
+  confianca: Confianca
+  ia?: {
+    combina: Pick<ResultadoIa['combina'], 'nivel' | 'motivo'>
+    parece_ativa: ResultadoIa['parece_ativa']
+  }
+  iaFalhou?: boolean
 }
 
 export type Classificacao = 'quente' | 'bom' | 'medio' | 'frio'
-
 export type ResultadoNota = {
   nota: number
-  partes: { contato: number; presenca: number; oportunidade: number; dados: number }
+  partes: { falar: number; combina: number; funcionando: number; confiaveis: number; provisoria: boolean }
   classificacao: Classificacao
   motivos: string[]
 }
 
-const SEM_ENDERECO = 'Endereço não informado'
+const PONTOS_COMBINA = { alta: 30, media: 20, baixa: 5, incerto: 12 }
+const PONTOS_DIRETO = { alta: 30, media: 20, baixa: 14 }
+const PONTOS_CONFIANCA = { alta: 4, media: 3, baixa: 1 }
+const ANO_MS = 365 * 24 * 60 * 60 * 1000
 
 export function classificar(nota: number): Classificacao {
   if (nota >= 70) return 'quente'
@@ -32,89 +41,61 @@ export function classificar(nota: number): Classificacao {
   return 'frio'
 }
 
-function temEndereco(d: DadosParaNota) {
-  return Boolean(d.endereco) && d.endereco !== SEM_ENDERECO
+function parteFalar(d: DadosParaNota, siteAbre: boolean): [number, string] {
+  const telefone = normalizarTelefone(d.telefone) ? PONTOS_DIRETO[d.confianca.telefone?.nivel ?? 'media'] : 0
+  const whatsapp = normalizarTelefone(d.whatsapp) ? PONTOS_DIRETO[d.confianca.whatsapp?.nivel ?? 'media'] : 0
+  if (whatsapp && whatsapp >= telefone) {
+    return [whatsapp, whatsapp === 14 ? 'WhatsApp com confiança baixa.' : 'Possui WhatsApp para contato.']
+  }
+  if (telefone) return [telefone, telefone === 14 ? 'Telefone com confiança baixa.' : 'Possui telefone para contato.']
+
+  const instagram = d.instagram.trim() ? (d.confianca.instagram?.nivel === 'baixa' ? 3 : 6) : 0
+  const site = siteAbre && (d.site?.temFormulario || d.site?.temWhatsapp || d.site?.telefonesSite.some(normalizarTelefone))
+    ? (d.confianca.site?.nivel === 'baixa' ? 3 : 6) : 0
+  if (instagram && site) return [instagram + site, 'Dá para falar pelo Instagram ou pelo site.']
+  if (instagram) return [instagram, 'Dá para falar pelo Instagram.']
+  if (site) return [site, 'O site tem um canal de contato.']
+  return [0, 'Nenhum contato encontrado.']
 }
 
-function parteContato(d: DadosParaNota): [number, string[]] {
-  let nota = 0
+function parteFuncionando(d: DadosParaNota, siteAbre: boolean): { pontos: number; incerto: boolean; motivos: string[] } {
+  if (d.ia?.parece_ativa === 'nao') return { pontos: 0, incerto: false, motivos: ['A empresa parece fechada.'] }
+
+  const idade = d.editadoEm ? d.agora.getTime() - Date.parse(d.editadoEm) : NaN
+  const recente = idade >= 0 && idade <= ANO_MS
+  const whatsappSite = siteAbre && d.site?.temWhatsapp
+  const preenchido = d.camposPreenchidosOsm >= 4 ? 2 : 0
+  const pontos = (siteAbre ? 8 : 0) + (whatsappSite ? 5 : 0) + (recente ? 5 : 0) + preenchido
   const motivos: string[] = []
-  if (d.telefone) {
-    nota += 70
-    motivos.push('Possui telefone para contato.')
-  } else {
-    motivos.push('Não possui telefone cadastrado.')
-  }
-  if (temEndereco(d)) {
-    nota += 20
-    motivos.push('Possui endereço cadastrado.')
-  }
-  if (d.site || d.instagram) nota += 10
-  return [Math.min(nota, 100), motivos]
-}
-
-function partePresenca(d: DadosParaNota): [number, string[]] {
-  let nota = 0
-  const motivos: string[] = []
-  if (!d.site) {
-    nota += 45
-    motivos.push('Não possui site cadastrado.')
-  } else if (!d.site.startsWith('https://')) {
-    nota += 25
-    motivos.push('Site cadastrado não usa HTTPS.')
-  }
-  if (!d.instagram) {
-    nota += 30
-    motivos.push('Não possui Instagram cadastrado no OpenStreetMap.')
-  }
-  if (d.siteBasico) {
-    nota += 25
-    motivos.push(d.siteMotivos[0] ? `Site pode melhorar: ${d.siteMotivos[0]}` : 'Site aparenta ser básico, lento ou instável.')
-  }
-  return [Math.min(nota, 100), motivos]
-}
-
-function parteOportunidade(d: DadosParaNota): [number, string[]] {
-  let nota = 0
-  const motivos: string[] = []
-  if (!d.rede) {
-    nota += 30
-    motivos.push('Não parece ser uma grande rede.')
-  }
-  if (d.telefone) nota += 20
-  if (!d.site) nota += 25
-  if (!d.instagram) nota += 15
-  if (d.siteBasico) nota += 10
-  return [Math.min(nota, 100), motivos]
-}
-
-function parteDados(d: DadosParaNota): [number, string[]] {
-  let nota = Math.min(d.camposPreenchidosOsm * 12, 70)
-  const motivos = [`Cadastro possui ${d.camposPreenchidosOsm} dado(s) útil(eis) no OSM.`]
-  if (temEndereco(d)) nota += 15
-  if (d.telefone) nota += 15
-  return [Math.min(nota, 100), motivos]
+  if (siteAbre) motivos.push(whatsappSite ? 'O site abre e tem WhatsApp.' : 'O site está no ar.')
+  else if (d.site) motivos.push('Não consegui abrir o site.')
+  if (recente) motivos.push('Cadastro do mapa atualizado no último ano.')
+  if (preenchido) motivos.push('Cadastro do mapa bem preenchido.')
+  if (siteAbre || recente) return { pontos, incerto: false, motivos }
+  if (d.ia?.parece_ativa === 'sim') return { pontos: pontos + 10, incerto: false, motivos: [...motivos, 'A empresa parece ativa.'] }
+  return { pontos, incerto: true, motivos: [...motivos, 'Ainda não deu para saber se a empresa está ativa.'] }
 }
 
 export function calcularNota(d: DadosParaNota): ResultadoNota {
-  const [contato, mContato] = parteContato(d)
-  const [presenca, mPresenca] = partePresenca(d)
-  const [oportunidade, mOportunidade] = parteOportunidade(d)
-  const [dados, mDados] = parteDados(d)
+  const siteAbre = d.site !== null && d.site.statusCode >= 200 && d.site.statusCode < 300
+  const [falar, motivoFalar] = parteFalar(d, siteAbre)
+  const nivelCombina = d.ia?.combina.nivel ?? 'incerto'
+  const combina = PONTOS_COMBINA[nivelCombina]
+  const atividade = parteFuncionando(d, siteAbre)
+  const funcionando = atividade.pontos
+  const confiaveis = Object.values(d.confianca).reduce((total, campo) => total + (campo ? PONTOS_CONFIANCA[campo.nivel] : 0), 0)
+  const provisoria = !d.ia || Boolean(d.iaFalhou) || nivelCombina === 'incerto' || atividade.incerto
+  const motivos = [
+    motivoFalar,
+    nivelCombina !== 'incerto' && d.ia?.combina.motivo || 'Ainda não deu para saber se combina com sua oferta.',
+    ...atividade.motivos,
+    confiaveis >= 12 ? 'Vários dados têm boa confiança.' : 'Faltam dados de confiança.',
+  ]
 
-  let nota = arredondarComoPython(contato * 0.25 + presenca * 0.35 + oportunidade * 0.3 + dados * 0.1)
-  const motivos = [...mContato, ...mPresenca, ...mOportunidade, ...mDados]
+  let nota = falar + combina + funcionando + confiaveis
+  if (!falar || d.rede) nota = Math.min(nota, 49)
+  if (d.rede) motivos.push(d.motivoRede ? 'Possível rede ou franquia. ' + d.motivoRede : 'Possível rede ou franquia.')
+  if (d.ia?.parece_ativa === 'nao') nota = Math.min(nota, 29)
 
-  if (d.rede) {
-    nota = Math.max(nota - 35, 0)
-    motivos.push(`Possível filial/rede: ${d.motivoRede}`)
-  }
-  nota = Math.min(nota, 100)
-
-  return {
-    nota,
-    partes: { contato, presenca, oportunidade, dados },
-    classificacao: classificar(nota),
-    motivos: motivos.slice(0, 8),
-  }
+  return { nota, partes: { falar, combina, funcionando, confiaveis, provisoria }, classificacao: classificar(nota), motivos: motivos.slice(0, 8) }
 }

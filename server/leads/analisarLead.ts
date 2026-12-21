@@ -2,11 +2,12 @@
 // Se a IA falhar, o lead ganha a mensagem padrão e a resposta avisa o motivo.
 import { analisarComIa as analisarComIaPadrao, type EntradaIa, type RespostaIa } from '../ia/gemini.js'
 import type { Perfil } from '../ia/instrucao.js'
+import { lerConclusoesIa } from '../ia/validar.js'
 import { daConta } from '../db/daConta.js'
 import { verificarLimite, type PeriodoLimite } from '../limites.js'
 import { calcularNota } from '../nota/calcularNota.js'
 import { mensagemPadrao } from '../nota/mensagemPadrao.js'
-import { avaliarConfianca } from '../qualidade/confianca.js'
+import { avaliarConfianca, type Confianca } from '../qualidade/confianca.js'
 import { analisarSite as analisarSitePadrao, type AnaliseSite } from '../site/analisarSite.js'
 import type { Lead } from './repositorio.js'
 
@@ -47,18 +48,22 @@ const AVISO_IA = {
 
 const texto = (v: unknown) => (typeof v === 'string' ? v : '')
 
-// A nota a partir do lead como está agora. WhatsApp vale como telefone: dá para falar com a empresa.
-export function notaDoLead(lead: Lead, analise: Pick<AnaliseSite, 'siteBasico' | 'motivos'> | null) {
+export function notaDoLead(lead: Lead, site: AnaliseSite | null, confianca: Confianca, agora: Date) {
+  const ia = lerConclusoesIa(lead.ia)
+  const iaFalhou = (lead.ia as { analise_falhou?: boolean } | null)?.analise_falhou === true
   return calcularNota({
-    telefone: texto(lead.telefone) || texto(lead.whatsapp),
-    endereco: texto(lead.endereco),
-    site: texto(lead.site),
+    telefone: texto(lead.telefone),
+    whatsapp: texto(lead.whatsapp),
     instagram: texto(lead.instagram),
-    siteBasico: analise?.siteBasico ?? false,
-    siteMotivos: analise?.motivos ?? [],
+    site,
     rede: Boolean(lead.rede),
     motivoRede: texto(lead.motivo_rede),
     camposPreenchidosOsm: Number(lead.campos_preenchidos_osm ?? 0),
+    editadoEm: texto(lead.osm_editado_em),
+    confianca,
+    agora,
+    ia,
+    iaFalhou,
   })
 }
 
@@ -69,30 +74,37 @@ export async function analisarLead(lead: Lead, perfil: Perfil, deps: DepsAnalise
 
   // Se a pessoa corrigiu ou apagou o WhatsApp, vale o que ela deixou.
   const doSite = editados.includes('whatsapp') ? null : (analise?.whatsappSite ?? null)
-  const whatsapp = texto(lead.whatsapp) || doSite
-  const nota = notaDoLead({ ...lead, whatsapp }, analise)
+  const whatsappAnterior = texto(lead.whatsapp)
+  const siteAnterior = lead.site_analise as AnaliseSite | null
+  const whatsapp = !editados.includes('whatsapp') && whatsappAnterior === siteAnterior?.whatsappSite
+    ? doSite
+    : whatsappAnterior || doSite
+  const agora = deps.agora()
 
   const confianca = avaliarConfianca(
     {
       telefoneMapa: texto(lead.telefone) || null,
       telefonesSite: analise?.telefonesSite ?? [],
       whatsapp,
-      whatsappSite: doSite,
+      whatsappSite: whatsapp === doSite ? doSite : null,
       editadoEm: (lead.osm_editado_em as string | null) ?? null,
       site,
       endereco: texto(lead.endereco),
       instagram: texto(lead.instagram),
       editados,
     },
-    deps.agora(),
+    agora,
   )
 
   // Só dados públicos da empresa vão para a IA.
   const dadosPublicos = {
     nome: lead.nome, nicho: lead.nicho, cidade: lead.cidade, endereco: lead.endereco,
-    telefone: lead.telefone, site, instagram: lead.instagram,
+    telefone: lead.telefone, whatsapp, site, instagram: lead.instagram,
   }
-  const resposta = await deps.analisarComIa({ lead: dadosPublicos, nota, textoSite: analise?.textoLimpo ?? '' }, perfil)
+  const resposta = await deps.analisarComIa({ lead: dadosPublicos, textoSite: analise?.textoLimpo ?? '' }, perfil)
+  const iaAnterior = lead.ia && typeof lead.ia === 'object' ? lead.ia : null
+  const ia = resposta.ok ? resposta.ia : iaAnterior && { ...iaAnterior, analise_falhou: true }
+  const nota = notaDoLead({ ...lead, whatsapp, ia }, analise, confianca, agora)
 
   const base: Lead = {
     site_analise: analise,
@@ -102,10 +114,11 @@ export async function analisarLead(lead: Lead, perfil: Perfil, deps: DepsAnalise
     classificacao: nota.classificacao,
     motivos: nota.motivos,
     confianca,
-    atualizado_em: deps.agora().toISOString(),
+    ia,
+    atualizado_em: agora.toISOString(),
   }
 
-  if (resposta.ok) return { valores: { ...base, ia: resposta.ia, mensagem: resposta.ia.mensagem } }
+  if (resposta.ok) return { valores: { ...base, mensagem: resposta.ia.mensagem } }
 
   // A pessoa pode ter escrito essa mensagem: uma falha da IA não pode apagá-la.
   if (texto(lead.mensagem).trim()) return { valores: base, avisoIa: `${AVISO_IA[resposta.motivo]} Mantive a mensagem que já estava.` }

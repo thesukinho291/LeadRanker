@@ -44,7 +44,8 @@ function montar(extra: Partial<DepsAnalise> = {}, mudancas: Lead = {}) {
     analisarComIa: async () => ({
       ok: true,
       ia: {
-        resumo: 'Padaria de bairro.', parece_ativa: 'sim', motivo_ativa: 'Site no ar.', explicacao_nota: 'Boa nota.',
+        resumo: 'Padaria de bairro.', parece_ativa: 'sim', motivo_ativa: 'Site no ar.', prova_ativa: 'Padaria Exemplo',
+        combina: { nivel: 'alta', motivo: 'Pode usar um catálogo.', prova: 'Padaria Exemplo' },
         mensagem: 'Oi, aqui é o Mario.', telefone_normalizado: null, instagram_normalizado: null,
       },
     }),
@@ -69,7 +70,8 @@ describe('POST /leads/:id/analisar', () => {
     expect(corpo.lead.mensagem).toBe('Oi, aqui é o Mario.')
     expect(corpo.avisoIa).toBeUndefined()
     expect(atualizacoes[0].site_analise).toBeTruthy()
-    expect(atualizacoes[0].ia).toBeTruthy()
+    expect(atualizacoes[0].ia).toMatchObject({ combina: { nivel: 'alta' } })
+    expect(atualizacoes[0].nota_partes).toMatchObject({ combina: 30, provisoria: false })
   })
 
   it('com a IA no limite, usa a mensagem padrão e avisa', async () => {
@@ -80,6 +82,7 @@ describe('POST /leads/:id/analisar', () => {
     expect(corpo.lead.mensagem).toBe(
       mensagemPadrao({ nicho: 'padaria', cidade: 'Sorocaba', site: 'https://padaria.exemplo', instagram: '', siteBasico: true, siteMotivos: ['Não tem formulário de contato.'] }),
     )
+    expect(corpo.lead.nota_partes.provisoria).toBe(true)
     expect(corpo.avisoIa).toBe('Não consegui usar a IA agora (limite do plano grátis). Usei a mensagem padrão.')
   })
 

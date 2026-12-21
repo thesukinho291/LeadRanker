@@ -124,23 +124,25 @@ export function criarRotasLeads(deps: DepsLeads = { autenticar: autenticarPadrao
     }
 
     const editadosAgora = CAMPOS_CONTATO.filter((campo) => dados[campo] !== undefined)
-    if (editadosAgora.length > 0) {
+    if (editadosAgora.length > 0 || dados.nome !== undefined) {
       const anteriores = Array.isArray(lead.editados) ? (lead.editados as string[]) : []
       const editados = [...new Set([...anteriores, ...editadosAgora])]
-      const final = { ...lead, ...valores }
       // Trocou o endereço do site: o que foi visto no site antigo não vale mais.
       const trocouSite = dados.site !== undefined && dados.site !== lead.site
-      const site = trocouSite ? null : (lead.site_analise as AnaliseSite | null)
-      if (trocouSite) valores.site_analise = null
-      const nota = notaDoLead(final, site)
-      Object.assign(valores, { nota: nota.nota, nota_partes: nota.partes, classificacao: nota.classificacao, motivos: nota.motivos })
+      const siteAntigo = lead.site_analise as AnaliseSite | null
+      const site = trocouSite ? null : siteAntigo
+      if (trocouSite) {
+        valores.site_analise = null
+        if (!editados.includes('whatsapp') && lead.whatsapp === siteAntigo?.whatsappSite) valores.whatsapp = null
+      }
+      const final = { ...lead, ...valores }
       valores.editados = editados
-      valores.confianca = avaliarConfianca(
+      const confianca = avaliarConfianca(
         {
           telefoneMapa: (final.telefone as string | null) ?? null,
           telefonesSite: site?.telefonesSite ?? [],
           whatsapp: (final.whatsapp as string | null) ?? null,
-          whatsappSite: site?.whatsappSite ?? null,
+          whatsappSite: editados.includes('whatsapp') ? null : site?.whatsappSite ?? null,
           editadoEm: (lead.osm_editado_em as string | null) ?? null,
           site: String(final.site ?? ''),
           endereco: String(final.endereco ?? ''),
@@ -149,6 +151,8 @@ export function criarRotasLeads(deps: DepsLeads = { autenticar: autenticarPadrao
         },
         agora,
       )
+      const nota = notaDoLead(final, site, confianca, agora)
+      Object.assign(valores, { confianca, nota: nota.nota, nota_partes: nota.partes, classificacao: nota.classificacao, motivos: nota.motivos })
     }
 
     const atualizado = await deps.repo.atualizar(ownerId, id, valores)

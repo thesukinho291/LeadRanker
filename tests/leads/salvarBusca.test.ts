@@ -33,6 +33,7 @@ describe('montarLinhas', () => {
     expect(l.cidade).toBe('Sorocaba')
     expect(l.nicho).toBe('padaria')
     expect(typeof l.nota).toBe('number')
+    expect(l.nota_partes).toEqual({ falar: 20, combina: 12, funcionando: 2, confiaveis: 7, provisoria: true })
     expect(['quente', 'bom', 'medio', 'frio']).toContain(l.classificacao)
     expect((l.confianca as Record<string, unknown>).telefone).toBeTruthy()
   })
@@ -55,6 +56,21 @@ describe('montarLinhas', () => {
     const [l] = montarLinhas([empresa()], [existente], 'Sorocaba', 'padaria', agora)
     expect(l.telefone).toBe('+5515999990000')
     expect((l.confianca as Record<string, { origem: string }>).telefone.origem).toBe('editado')
+  })
+
+  it('descarta o contato do site antigo quando o mapa troca o site', () => {
+    const existente: LeadExistente = {
+      id: 'a1', osm_type: 'node', osm_id: 10, nome: 'Padaria Exemplo', telefone: null,
+      whatsapp: '+5515998765432', site: 'https://antigo.exemplo', instagram: '', endereco: '',
+      lat: -23.5, lon: -47.45, editados: [],
+      site_analise: {
+        statusCode: 200, tempoResposta: 100, https: true, titulo: 'Padaria', temFormulario: true,
+        temWhatsapp: true, temInstagram: false, telefonesSite: [], whatsappSite: '+5515998765432',
+        siteBasico: false, textoLimpo: '', motivos: [],
+      },
+    }
+    const [l] = montarLinhas([empresa({ telefoneBruto: '', site: 'https://novo.exemplo' })], [existente], 'Sorocaba', 'padaria', agora)
+    expect(l).toMatchObject({ site_analise: null, whatsapp: null, nota_partes: { falar: 0, provisoria: true } })
   })
 
   it('marca como duplicado quando outro lead da conta tem o mesmo telefone', () => {

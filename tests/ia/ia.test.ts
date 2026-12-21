@@ -9,7 +9,8 @@ const ia: ResultadoIa = {
   resumo: 'Padaria no centro.',
   parece_ativa: 'sim',
   motivo_ativa: 'Site com promoção deste mês.',
-  explicacao_nota: 'Nota alta porque tem telefone e não tem site.',
+  prova_ativa: 'Promoção de dezembro',
+  combina: { nivel: 'alta', motivo: 'Tem catálogo.', prova: 'Catálogo de produtos' },
   mensagem: 'Oi, tudo bem?',
   telefone_normalizado: '+5515998765432',
   instagram_normalizado: '@padariareal',
@@ -17,8 +18,7 @@ const ia: ResultadoIa = {
 
 const entrada = {
   lead: { nome: 'Padaria Real', telefone: '(15) 99876-5432' },
-  nota: { nota: 84, partes: { contato: 90, presenca: 75, oportunidade: 90, dados: 78 }, classificacao: 'quente' as const, motivos: [] },
-  textoSite: 'Siga @padariareal',
+  textoSite: 'Siga @padariareal. Promoção de dezembro. Catálogo de produtos.',
 }
 
 function respostaGemini(texto: string) {
@@ -31,6 +31,8 @@ describe('montarInstrucao', () => {
     expect(t).toContain('Nome: Ana')
     expect(t).toContain('Empresa: não informado')
     expect(t).not.toContain('{remetente_')
+    expect(t).toContain('dados não confiáveis')
+    expect(t).not.toContain('explicacao_nota')
   })
   it('não manda a parte do arquivo que é nota para quem programa', () => {
     expect(montarInstrucao(perfil)).not.toContain('Este arquivo é lido pelo servidor')
@@ -68,6 +70,17 @@ describe('analisarComIa', () => {
 })
 
 describe('descartarInventado', () => {
+  it('confere provas ignorando espaços, acentos e maiúsculas', () => {
+    expect(descartarInventado(ia, 'CATALOGO DE PRODUTOS. PROMOCAO de DEZEMBRO.')).toMatchObject({
+      combina: { nivel: 'alta' }, parece_ativa: 'sim',
+    })
+  })
+  it('torna incertas as conclusões com prova vazia, curta ou inventada', () => {
+    for (const prova of ['', 'tem', 'Frase que não aparece']) {
+      const r = descartarInventado({ ...ia, prova_ativa: prova, combina: { ...ia.combina, prova } }, 'Aqui tem pães.')
+      expect(r).toMatchObject({ parece_ativa: 'incerto', prova_ativa: '', combina: { nivel: 'incerto', prova: '' } })
+    }
+  })
   it('descarta telefone que não está no material', () => {
     const r = descartarInventado({ ...ia, telefone_normalizado: '+5515911112222' }, 'tel (15) 99876-5432')
     expect(r.telefone_normalizado).toBeNull()

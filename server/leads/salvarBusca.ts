@@ -49,26 +49,18 @@ export function montarLinhas(
     const instagram = manter('instagram', emp.instagram, antigo?.instagram)
     const endereco = manter('endereco', emp.endereco, antigo?.endereco)
     const nome = manter('nome', emp.nome, antigo?.nome)
-    const analise = antigo?.site_analise ?? null
-
-    const nota = calcularNota({
-      telefone: telefone ?? '',
-      endereco,
-      site,
-      instagram,
-      siteBasico: analise?.siteBasico ?? false,
-      siteMotivos: analise?.motivos ?? [],
-      rede: emp.rede,
-      motivoRede: emp.motivoRede,
-      camposPreenchidosOsm: emp.camposPreenchidosOsm,
-    })
+    const trocouSite = antigo !== undefined && site !== antigo.site
+    const analise = trocouSite ? null : antigo?.site_analise ?? null
+    const whatsappAntigo = antigo?.whatsapp ?? null
+    const whatsappDoSiteAntigo = whatsappAntigo === antigo?.site_analise?.whatsappSite && !editados.includes('whatsapp')
+    const whatsapp = trocouSite && whatsappDoSiteAntigo ? null : whatsappAntigo
 
     const confianca = avaliarConfianca(
       {
         telefoneMapa: telefone,
         telefonesSite: analise?.telefonesSite ?? [],
-        whatsapp: antigo?.whatsapp ?? null,
-        whatsappSite: analise?.whatsappSite ?? null,
+        whatsapp,
+        whatsappSite: editados.includes('whatsapp') ? null : analise?.whatsappSite ?? null,
         editadoEm: emp.editadoEm,
         site,
         endereco,
@@ -77,6 +69,19 @@ export function montarLinhas(
       },
       agora,
     )
+
+    const nota = calcularNota({
+      telefone: telefone ?? '',
+      whatsapp: whatsapp ?? '',
+      instagram,
+      site: analise,
+      rede: emp.rede,
+      motivoRede: emp.motivoRede,
+      camposPreenchidosOsm: emp.camposPreenchidosOsm,
+      editadoEm: emp.editadoEm,
+      confianca,
+      agora,
+    })
 
     const outros = jaVistos.filter((v) => v.id !== antigo?.id)
     const duplicadoDe = acharDuplicado({ id: antigo?.id, telefone, site, nome, lat: emp.lat, lon: emp.lon }, outros)
@@ -87,6 +92,8 @@ export function montarLinhas(
       nome,
       telefone,
       site,
+      site_analise: analise,
+      whatsapp,
       instagram,
       endereco,
       cidade,

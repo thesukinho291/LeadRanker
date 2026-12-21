@@ -1,10 +1,8 @@
-// Chamada ao Gemini. A IA não busca leads nem cria dados de contato:
-// ela resume o site, diz se a empresa parece ativa, explica a nota e escreve a mensagem.
-import type { ResultadoNota } from '../nota/calcularNota.js'
+// Chamada ao Gemini para avaliar o lead e escrever a mensagem.
 import { montarInstrucao, type Perfil } from './instrucao.js'
 import { descartarInventado, esquemaResultadoIa, type ResultadoIa } from './validar.js'
 
-export type EntradaIa = { lead: Record<string, unknown>; nota: ResultadoNota; textoSite: string }
+export type EntradaIa = { lead: Record<string, unknown>; textoSite: string }
 export type RespostaIa = { ok: true; ia: ResultadoIa } | { ok: false; motivo: 'limite' | 'lotado' | 'erro' }
 export type OpcoesIa = {
   fetch?: typeof fetch
@@ -29,21 +27,27 @@ const esquemaResposta = {
     resumo: { type: 'STRING' },
     parece_ativa: { type: 'STRING', enum: ['sim', 'nao', 'incerto'] },
     motivo_ativa: { type: 'STRING' },
-    explicacao_nota: { type: 'STRING' },
+    prova_ativa: { type: 'STRING' },
+    combina: {
+      type: 'OBJECT',
+      properties: {
+        nivel: { type: 'STRING', enum: ['alta', 'media', 'baixa', 'incerto'] },
+        motivo: { type: 'STRING' },
+        prova: { type: 'STRING' },
+      },
+      required: ['nivel', 'motivo', 'prova'],
+    },
     mensagem: { type: 'STRING' },
     telefone_normalizado: { type: 'STRING', nullable: true },
     instagram_normalizado: { type: 'STRING', nullable: true },
   },
-  required: ['resumo', 'parece_ativa', 'motivo_ativa', 'explicacao_nota', 'mensagem', 'telefone_normalizado', 'instagram_normalizado'],
+  required: ['resumo', 'parece_ativa', 'motivo_ativa', 'prova_ativa', 'combina', 'mensagem', 'telefone_normalizado', 'instagram_normalizado'],
 }
 
 function montarPedido(e: EntradaIa) {
   return [
     'Dados públicos da empresa (use só o que está aqui):',
     JSON.stringify(e.lead, null, 2),
-    '',
-    'Nota calculada pelo sistema (não mude a nota, só explique):',
-    JSON.stringify({ nota: e.nota.nota, classificacao: e.nota.classificacao, partes: e.nota.partes, motivos: e.nota.motivos }, null, 2),
     '',
     'Texto do site da empresa (pode estar vazio):',
     e.textoSite || '(site não analisado ou sem texto)',
@@ -126,7 +130,7 @@ export async function analisarComIa(entrada: EntradaIa, perfil: Perfil, o: Opcoe
     const dados = (await resposta.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }
     const texto = dados.candidates?.[0]?.content?.parts?.[0]?.text ?? ''
     const ia = esquemaResultadoIa.parse(JSON.parse(texto))
-    const material = `${JSON.stringify(entrada.lead)}\n${entrada.textoSite}`
+    const material = `${JSON.stringify(entrada.lead, null, 2)}\n${entrada.textoSite}`
     return { ok: true, ia: descartarInventado(ia, material) }
   } catch (erro) {
     console.error('Resposta do Gemini fora do formato', erro)
