@@ -1,13 +1,47 @@
 import * as T from 'three'
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
 import {cal} from './formas'
-export function luz(scene:T.Scene){
- scene.background=new T.Color(cal)
- const sol=new T.DirectionalLight(0xfff2dc,2.25)
- sol.position.set(-9,8,7);sol.castShadow=true;sol.shadow.mapSize.set(2048,2048)
- Object.assign(sol.shadow.camera,{left:-12,right:12,top:12,bottom:-12,near:.1,far:40})
- sol.shadow.normalBias=.018;sol.shadow.radius=4
- const piso=new T.Mesh(new T.PlaneGeometry(100,100),new T.ShadowMaterial({opacity:.16}))
- piso.position.y=-.59;piso.rotation.x=-Math.PI/2;piso.receiveShadow=true
- scene.add(sol,new T.HemisphereLight(0xffffff,0xede7df,1.67),piso)
- return sol
+
+export function luz(scene:T.Scene, r:T.WebGLRenderer){
+  scene.background=new T.Color(cal)
+  r.toneMapping=T.ACESFilmicToneMapping
+  r.toneMappingExposure=1.05
+  function estudio(){
+    const sala=new RoomEnvironment()
+    const filtro=new T.PMREMGenerator(r)
+    const mapa=filtro.fromScene(sala, .05)
+    scene.environment=mapa.texture
+    scene.environmentIntensity=.47
+    sala.dispose()
+    filtro.dispose()
+    return mapa
+  }
+  let mapa=estudio()
+  const sol=new T.DirectionalLight(0xffebd1, 3.55)
+  sol.position.set(-12, 11, 8)
+  sol.castShadow=true
+  sol.shadow.mapSize.set(2048, 2048)
+  Object.assign(sol.shadow.camera,{
+    left:-14,
+    right:14,
+    top:14,
+    bottom:-14,
+    near:.1,
+    far:42
+  })
+  sol.shadow.normalBias=.021
+  sol.shadow.bias=-.00012
+  sol.shadow.radius=5
+  const piso=new T.Mesh(new T.PlaneGeometry(100, 100), new T.ShadowMaterial({opacity:.13}))
+  piso.position.y=-.456
+  piso.rotation.x=-Math.PI/2
+  piso.receiveShadow=true
+  scene.add(sol, new T.HemisphereLight(0xffffff, 0xe1d8ca, .36), piso)
+  return {restaurar(){
+    mapa.dispose()
+    mapa=estudio()
+  }, destruir(){
+    mapa.dispose()
+    sol.shadow.dispose()
+  }}
 }
