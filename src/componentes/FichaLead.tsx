@@ -9,6 +9,7 @@ import {
   ramoECidade, sugestoesDisponiveis,
   type Confianca, type Etapa, type Lead, type ParteNota, type Sugestao,
 } from '../lib/leads'
+import { esperarRascunho } from '../lib/rascunhos'
 import { useConfirmacao } from './Confirmacao'
 import { EditarLead } from './EditarLead'
 import { Mensagem } from './Mensagem'
@@ -130,6 +131,8 @@ function MioloFicha({ lead, proxima, aoAtualizar, aoIr, aoExcluir, aoNaoSalvar, 
     setAvisoIa('')
     setErroAnalise(null)
     try {
+      // Um texto ainda a caminho chegaria ao servidor depois da mensagem nova, por cima dela.
+      await esperarRascunho(lead.id)
       const r = await api<{ lead: Lead; avisoIa?: string }>('POST', `/leads/${lead.id}/analisar`)
       aoAtualizar(r.lead)
       if (!vivo.current) return

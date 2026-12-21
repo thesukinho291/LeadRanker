@@ -166,13 +166,18 @@ export function Buscar({ anonimo = false, nomeDoLogin = '' }: { anonimo?: boolea
     }
   }, [anonimo, iniciais.tinhaGuardada])
 
-  // A busca trava os campos e o foco se perde: quando ela termina, ele vai para onde a pessoa continua.
+  // Campo com erro: o foco vai para ele. Corrigir o erro não mexe no foco.
   useEffect(() => {
     const alvo = focarCampo.current
     focarCampo.current = null
-    if (alvo) {
-      camposRef.current[alvo].current?.focus()
-    } else if (fase.tipo === 'achou') {
+    if (alvo) camposRef.current[alvo].current?.focus()
+  }, [erros])
+
+  // A busca trava os campos e o foco se perde: quando ela termina, ele vai para onde a pessoa continua.
+  // Cada falha é um objeto novo: falhar duas vezes seguidas também devolve o foco.
+  const momento = fase.tipo === 'falhou' ? fase : fase.tipo
+  useEffect(() => {
+    if (fase.tipo === 'achou') {
       titulo.current?.focus()
     } else if (fase.tipo === 'falhou') {
       botaoBuscar.current?.focus()
@@ -182,7 +187,7 @@ export function Buscar({ anonimo = false, nomeDoLogin = '' }: { anonimo?: boolea
       camposRef.current.nicho.current?.focus()
       camposRef.current.nicho.current?.select()
     }
-  }, [fase.tipo, erros])
+  }, [momento])
 
   const pedeOferta = perfil !== null && !perfil.oferta.trim()
   const pedeNome = perfil !== null && !perfil.nome.trim() && !nomeDoLogin.trim()

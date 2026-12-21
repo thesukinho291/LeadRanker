@@ -1,11 +1,22 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+  type RefObject,
+} from 'react'
 import { api, ErroApi } from '../lib/api'
 import { linkInstagram, linkSite, type Lead } from '../lib/leads'
-import { esquecerRascunho, guardarRascunho, lerRascunho, marcarFalha } from '../lib/rascunhos'
+import { esquecerRascunho, lerRascunho, observarRascunhos, salvarRascunho } from '../lib/rascunhos'
 
 type Perfil = { nome: string; empresa: string; oferta: string; cidade: string; exemplosTexto: string }
 
-const PERFIL_VAZIO: Perfil = { nome: '', empresa: '', oferta: '', cidade: '', exemplosTexto: '' }
+const LIMITE_SALVAR_MS = 20_000
+
+const lerPerfil = () => api<{ perfil: Perfil }>('GET', '/perfil').then((r) => r.perfil)
 
 function CompletarPerfil({ aoPronto, aoMudarSujo }: {
   aoPronto: () => void
@@ -22,15 +33,17 @@ function CompletarPerfil({ aoPronto, aoMudarSujo }: {
 
   useEffect(() => {
     vivo.current = true
-    const promessa = api<{ perfil: Perfil }>('GET', '/perfil')
-      .then((r) => r.perfil)
-      .catch(() => PERFIL_VAZIO)
-    pedidoPerfil.current = promessa
-    promessa.then((perfil) => {
-      if (!vivo.current) return
-      if (!tocou.current.nome) setNome(perfil.nome)
-      if (!tocou.current.oferta) setOferta(perfil.oferta)
-    })
+    const pedido = lerPerfil()
+    pedidoPerfil.current = pedido
+    pedido
+      .then((perfil) => {
+        if (!vivo.current) return
+        if (!tocou.current.nome) setNome(perfil.nome)
+        if (!tocou.current.oferta) setOferta(perfil.oferta)
+      })
+      .catch(() => {
+        pedidoPerfil.current = null
+      })
     return () => {
       vivo.current = false
     }
@@ -42,7 +55,8 @@ function CompletarPerfil({ aoPronto, aoMudarSujo }: {
     setSalvando(true)
     setErro(null)
     try {
-      const base = (await pedidoPerfil.current) ?? PERFIL_VAZIO
+      // Sem ler o perfil não salva: os campos que não estão aqui iriam vazios por cima dos que já existem.
+      const base = await (pedidoPerfil.current ?? lerPerfil())
       await api('PUT', '/perfil', { ...base, nome, oferta })
       if (!vivo.current) return
       aoMudarSujo(false)
@@ -136,57 +150,51 @@ export function Mensagem({
   aoNaoSalvar: (lead: Lead) => void
 }) {
   const idCampo = useId()
-  const [rascunho] = useState(() => lerRascunho(lead.id))
+  const rascunho = useSyncExternalStore(observarRascunhos, () => lerRascunho(lead.id))
   const campoRef = useRef<HTMLTextAreaElement>(null)
   const [texto, setTexto] = useState(rascunho?.texto ?? lead.mensagem)
   const [focado, setFocado] = useState(false)
-  const [salvando, setSalvando] = useState(false)
   const [salvo, setSalvo] = useState(false)
-  const [erroSalvar, setErroSalvar] = useState(rascunho?.falhou ?? false)
   const [copiada, setCopiada] = useState(false)
   const [erroCopia, setErroCopia] = useState(false)
 
-  const ultimaSalva = useRef(lead.mensagem)
-  const ultimaAnalise = useRef(versaoAnalise)
-  const versaoSalvar = useRef(0)
-  const fila = useRef(Promise.resolve())
+  const erroSalvar = rascunho?.falhou ?? false
+  // O que se perde ao sair agora. O texto que já está indo para o servidor não conta: ele continua sozinho.
+  const sujo = rascunho ? rascunho.falhou || texto !== rascunho.texto : texto !== lead.mensagem
+
+  const recebido = useRef({ mensagem: lead.mensagem, analise: versaoAnalise })
   const vivo = useRef(true)
   const timerSalvo = useRef<ReturnType<typeof setTimeout> | null>(null)
   const timerCopia = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // Texto que voltou de um salvamento que falhou.
   useLayoutEffect(() => {
-    if (!rascunho) return
-    textoRef.current = rascunho.texto
-    aoMudarSujo(rascunho.falhou)
-  }, [rascunho, textoRef, aoMudarSujo])
+    textoRef.current = texto
+  }, [texto, textoRef])
+
+  useLayoutEffect(() => {
+    aoMudarSujo(sujo)
+  }, [sujo, aoMudarSujo])
 
   useEffect(() => {
     vivo.current = true
     return () => {
       vivo.current = false
-      // Saiu mesmo com o aviso de "Não salvou" na tela: escolheu descartar.
-      if (lerRascunho(lead.id)?.falhou) esquecerRascunho(lead.id)
       if (timerSalvo.current) clearTimeout(timerSalvo.current)
       if (timerCopia.current) clearTimeout(timerCopia.current)
     }
-  }, [lead.id])
+  }, [])
 
   // Quando a IA escreve uma mensagem nova (ou a mensagem muda por fora), traz o texto para o balão.
   useLayoutEffect(() => {
-    const novaAnalise = versaoAnalise !== ultimaAnalise.current
-    ultimaAnalise.current = versaoAnalise
-    if (!novaAnalise && lead.mensagem === ultimaSalva.current) return
-    const escrevendoAgora = !novaAnalise && textoRef.current !== ultimaSalva.current
-    ultimaSalva.current = lead.mensagem
-    // Não passa por cima do que a pessoa está digitando.
-    if (escrevendoAgora) return aoMudarSujo(textoRef.current !== lead.mensagem)
+    const antes = recebido.current
+    if (antes.mensagem === lead.mensagem && antes.analise === versaoAnalise) return
+    recebido.current = { mensagem: lead.mensagem, analise: versaoAnalise }
+    // Só a IA, a pedido, passa por cima do que a pessoa escreveu e o servidor ainda não tem.
+    const pelaIa = antes.analise !== versaoAnalise
+    if (!pelaIa && (lerRascunho(lead.id) || textoRef.current !== antes.mensagem)) return
     esquecerRascunho(lead.id)
-    textoRef.current = lead.mensagem
     setTexto(lead.mensagem)
-    setErroSalvar(false)
-    aoMudarSujo(false)
-  }, [lead.id, lead.mensagem, versaoAnalise, aoMudarSujo, textoRef])
+  }, [lead.id, lead.mensagem, versaoAnalise, textoRef])
 
   // Reserva para navegadores sem field-sizing: content.
   useLayoutEffect(() => {
@@ -196,42 +204,25 @@ export function Mensagem({
     el.style.height = `${el.scrollHeight}px`
   }, [texto, escrevendo])
 
-  function salvarAgora(valor: string) {
-    if (valor === ultimaSalva.current) return
-    const versao = ++versaoSalvar.current
-    guardarRascunho(lead.id, valor)
-    // O texto já está a caminho: trocar de empresa agora não perde nada, então não precisa perguntar.
-    aoMudarSujo(false)
-    setSalvando(true)
-    setErroSalvar(false)
-    setSalvo(false)
-    // Um salvamento de cada vez: o texto antigo não pode chegar depois do novo.
-    fila.current = fila.current.then(() => enviar(valor, versao))
-  }
+  async function salvar() {
+    const valor = textoRef.current
+    const indo = lerRascunho(lead.id)
+    // Nada novo: o texto já está salvo ou já está a caminho.
+    if (indo ? !indo.falhou && indo.texto === valor : valor === lead.mensagem) return
 
-  async function enviar(valor: string, versao: number) {
-    if (versao !== versaoSalvar.current) return
-    try {
-      const r = await api<{ lead: Lead }>('PATCH', `/leads/${lead.id}`, { mensagem: valor })
-      esquecerRascunho(lead.id, valor)
-      ultimaSalva.current = r.lead.mensagem
-      aoAtualizar(r.lead, ['mensagem'])
-      if (!vivo.current || versao !== versaoSalvar.current) return
-      const aindaSujo = textoRef.current !== valor
-      aoMudarSujo(aindaSujo)
-      if (!aindaSujo) {
-        setSalvo(true)
-        if (timerSalvo.current) clearTimeout(timerSalvo.current)
-        timerSalvo.current = setTimeout(() => vivo.current && setSalvo(false), 2000)
-      }
-    } catch {
-      if (!marcarFalha(lead.id, valor)) return
-      if (!vivo.current) return aoNaoSalvar(lead)
-      aoMudarSujo(true)
-      setErroSalvar(true)
-    } finally {
-      if (vivo.current && versao === versaoSalvar.current) setSalvando(false)
+    setSalvo(false)
+    const fim = await salvarRascunho(lead.id, valor, async () => {
+      const r = await api<{ lead: Lead }>('PATCH', `/leads/${lead.id}`, { mensagem: valor }, LIMITE_SALVAR_MS)
+      aoAtualizar({ ...r.lead, mensagem: valor }, ['mensagem'])
+    })
+    if (!vivo.current) {
+      if (fim === 'falhou') aoNaoSalvar(lead)
+      return
     }
+    if (fim !== 'salvou' || textoRef.current !== valor) return
+    setSalvo(true)
+    if (timerSalvo.current) clearTimeout(timerSalvo.current)
+    timerSalvo.current = setTimeout(() => vivo.current && setSalvo(false), 2000)
   }
 
   async function copiar() {
@@ -274,7 +265,7 @@ export function Mensagem({
     )
   }
 
-  const temMensagem = Boolean(texto.trim() || focado || erroSalvar || ultimaSalva.current.trim())
+  const temMensagem = Boolean(texto.trim() || focado || erroSalvar || lead.mensagem.trim())
   const numero = (lead.whatsapp || lead.telefone || '').replace(/\D/g, '')
   const urlInstagram = linkInstagram(lead.instagram)
   const urlSite = linkSite(lead.site)
@@ -328,24 +319,18 @@ export function Mensagem({
             const novo = e.target.value
             textoRef.current = novo
             setTexto(novo)
-            if (salvo) setSalvo(false)
-            const igualAoSalvo = novo === ultimaSalva.current
-            aoMudarSujo(!igualAoSalvo)
-            if (igualAoSalvo && erroSalvar) {
-              setErroSalvar(false)
-              esquecerRascunho(lead.id)
-            }
+            setSalvo(false)
           }}
           onBlur={() => {
             setFocado(false)
-            salvarAgora(textoRef.current)
+            void salvar()
           }}
           className="balao-campo"
         />
         {erroSalvar && (
           <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-xs text-red-700">
             <span>Não salvou.</span>
-            <button type="button" onClick={() => salvarAgora(textoRef.current)} disabled={salvando} className="alvo-link font-semibold underline">
+            <button type="button" onClick={() => void salvar()} className="alvo-link font-semibold underline">
               Tentar de novo
             </button>
           </div>

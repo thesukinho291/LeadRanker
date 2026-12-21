@@ -9,7 +9,7 @@ import {
 } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { escolherLead, proximaParaFalar, type Lead } from '../lib/leads'
-import { temRascunho } from '../lib/rascunhos'
+import { esquecerRascunho, lerRascunho, temRascunho } from '../lib/rascunhos'
 import { Fachada } from './Fachada'
 import { FichaLead } from './FichaLead'
 import { ListaLeads } from './ListaLeads'
@@ -78,6 +78,7 @@ export function MesaLeads({
   const lista = useRef<HTMLDivElement>(null)
   const ficha = useRef<HTMLElement>(null)
   const focarFicha = useRef(false)
+  const aberta = useRef<string | undefined>(undefined)
 
   const [idEscrever, setIdEscrever] = useState<string | null>(null)
   const [troca, setTroca] = useState<{ id: string; direcao: number } | null>(null)
@@ -97,8 +98,17 @@ export function MesaLeads({
     navegar({ pathname: local.pathname, search: local.search }, { replace: true, state: proximoEstado })
   }, [estadoRota, idEscrever, local.pathname, local.search, navegar])
 
+  useLayoutEffect(() => {
+    aberta.current = lead?.id
+  }, [lead?.id])
+
+  const aceitaDescartar = () => !alterado.current || window.confirm('Descartar as alterações ainda não salvas?')
+
+  /** Antes de sair da empresa aberta. Se a pessoa descartar, o texto que não salvou não volta depois. */
   function confirmar() {
-    return !alterado.current || window.confirm('Descartar as alterações ainda não salvas?')
+    if (!aceitaDescartar()) return false
+    if (aberta.current && lerRascunho(aberta.current)?.falhou) esquecerRascunho(aberta.current)
+    return true
   }
 
   useEffect(() => {
@@ -214,15 +224,17 @@ export function MesaLeads({
   }
 
   async function pedirExclusao(ids: string[]) {
-    if (ids.length === 0 || !confirmar()) return
-    alterado.current = false
+    // Ainda pode desistir na janela de excluir: só esquece o texto depois.
+    if (ids.length === 0 || !aceitaDescartar()) return
     const listaAntes = leads
     const abertoAntes = lead
     const excluidos = await aoExcluir(ids)
     if (!excluidos || excluidos.length === 0) return
 
     const removidos = new Set(excluidos)
+    for (const id of excluidos) esquecerRascunho(id)
     if (!abertoAntes || !removidos.has(abertoAntes.id)) return
+    alterado.current = false
 
     const indice = listaAntes.findIndex((item) => item.id === abertoAntes.id)
     const vizinha =
@@ -300,7 +312,10 @@ export function MesaLeads({
               proxima={proximaParaFalar(leads, lead.id)}
               aoAtualizar={aoAtualizar}
               aoIr={(id) => abrir(id, true)}
-              aoNaoSalvar={aoNaoSalvar}
+              aoNaoSalvar={(alvo) => {
+                // Se a pessoa já voltou para ela, a própria ficha mostra "Não salvou".
+                if (alvo.id !== aberta.current) aoNaoSalvar(alvo)
+              }}
               aoExcluir={(alvo) => {
                 void pedirExclusao([alvo.id])
               }}

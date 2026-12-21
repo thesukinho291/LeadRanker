@@ -10,7 +10,8 @@ export function useEntrar() {
     try {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
-        options: { redirectTo: window.location.origin },
+        // Com a barra no fim: sem ela o Supabase não reconhece o endereço local liberado e manda para o site no ar.
+        options: { redirectTo: `${window.location.origin}/` },
       })
       if (error) throw error
     } catch {

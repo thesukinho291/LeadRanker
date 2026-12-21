@@ -17,6 +17,8 @@ type ResultadoAcao = {
   texto: string
   erro?: boolean
   verMotivoCrm?: boolean
+  /** Empresa cuja mensagem não salvou: o aviso some quando ela salvar. */
+  naoSalvou?: string
   reenviarIds?: string[]
 }
 
@@ -210,6 +212,7 @@ export function Leads() {
   }
 
   function atualizar(lead: Lead, campos?: (keyof Lead)[]) {
+    setResultado((atual) => (atual?.naoSalvou === lead.id ? null : atual))
     const anterior = dados?.leads.find((item) => item.id === lead.id)
     const novidade: Partial<Lead> = campos ? Object.fromEntries(campos.map((campo) => [campo, lead[campo]])) : lead
     setDados((atual) => atual && { ...atual, leads: atual.leads.map((item) => (item.id === lead.id ? { ...item, ...novidade } : item)) })
@@ -343,7 +346,11 @@ export function Leads() {
         aoAtualizar={atualizar}
         aoExcluir={excluir}
         aoNaoSalvar={(lead) =>
-          setResultado({ erro: true, texto: `Não salvei a mensagem de ${lead.nome}. Abra a empresa e toque em Tentar de novo.` })
+          setResultado({
+            erro: true,
+            naoSalvou: lead.id,
+            texto: `Não salvei a mensagem de ${lead.nome}. Abra a empresa e toque em Tentar de novo.`,
+          })
         }
         selecionados={selecionados}
         aoMarcar={selecionando ? marcar : undefined}

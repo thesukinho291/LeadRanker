@@ -14,7 +14,13 @@ export class ErroApi extends Error {
 
 const SEM_CONEXAO = 'Não consegui falar com o LeadRanker. Confira sua internet e tente de novo.'
 
-export async function api<T>(metodo: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', caminho: string, corpo?: unknown): Promise<T> {
+/** `limiteMs`: desiste e trata como falta de conexão se a resposta não vier nesse tempo. */
+export async function api<T>(
+  metodo: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  caminho: string,
+  corpo?: unknown,
+  limiteMs?: number,
+): Promise<T> {
   const { data } = await supabase.auth.getSession()
   const token = data.session?.access_token
   const r = await fetch(`/api${caminho}`, {
@@ -24,6 +30,7 @@ export async function api<T>(metodo: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
       ...(corpo !== undefined ? { 'Content-Type': 'application/json' } : {}),
     },
     body: corpo !== undefined ? JSON.stringify(corpo) : undefined,
+    signal: limiteMs ? AbortSignal.timeout(limiteMs) : undefined,
   }).catch(() => {
     throw new ErroApi(0, 'rede', SEM_CONEXAO)
   })
