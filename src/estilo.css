@@ -1,1 +1,196 @@
 @import "tailwindcss";
+
+@theme {
+  --font-sans: "Archivo Variable", sans-serif;
+  --color-cal: #f4f5f6;
+  --color-asfalto: #16181b;
+  --color-concreto: #5c6168;
+  --color-borda: #dadcdf;
+  --color-placa: #1f4fa3;
+  --color-fachada: #f2c230;
+  --color-toldo: #1e7a46;
+}
+
+:root {
+  --espaco-dock: calc(6rem + env(safe-area-inset-bottom, 0px));
+  scroll-padding-bottom: var(--espaco-dock);
+}
+
+body {
+  background: var(--color-cal);
+  color: var(--color-asfalto);
+}
+
+.conteudo-app {
+  padding-bottom: var(--espaco-dock);
+}
+
+.dock {
+  position: fixed;
+  z-index: 20;
+  inset-inline: 0;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  width: min(24rem, calc(100% - 24px));
+  margin-inline: auto;
+  padding: 5px;
+  border: 1px solid var(--color-borda);
+  border-top-color: #fff;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 6px 20px rgb(22 24 27 / 14%), 0 1px 3px rgb(22 24 27 / 10%), inset 0 1px 0 #fff, inset 0 -1px 0 rgb(255 255 255 / 50%);
+}
+
+@supports (backdrop-filter: blur(20px)) or (-webkit-backdrop-filter: blur(20px)) {
+  .dock {
+    background: rgba(255, 255, 255, .58);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+  }
+}
+
+.dock-itens {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.dock-marca {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 25%;
+  border: 2px solid transparent;
+  border-radius: 17px;
+  background: var(--color-placa) padding-box;
+  pointer-events: none;
+  transition: transform 220ms ease;
+}
+
+.dock-item {
+  position: relative;
+}
+
+.dock-item a {
+  display: flex;
+  min-height: 54px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border-radius: 15px;
+  font-size: 0.75rem;
+  font-weight: 550;
+  line-height: 1.1;
+}
+
+.dock-item a[aria-current] {
+  color: #fff;
+}
+
+.dock-item a:focus-visible {
+  outline: 2px solid var(--color-asfalto);
+  outline-offset: 1px;
+}
+
+.dock-item span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dock-item svg {
+  width: 24px;
+  height: 24px;
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .dock-item svg {
+    transition: transform 160ms ease;
+  }
+
+  .dock-item:has(+ .dock-item a:hover) svg,
+  .dock-item:has(a:hover) + .dock-item svg {
+    transform: scale(1.07);
+  }
+
+  .dock-item a:hover svg {
+    transform: scale(1.18);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock-marca {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .dock {
+    background: #fff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* Teclado do celular aberto: a dock sai da frente do campo, em pé ou deitado. */
+@media (pointer: coarse) and (max-width: 1023px) {
+  :root:has(:is(
+    textarea,
+    input:not([type]),
+    input:is([type="text"], [type="search"], [type="email"], [type="tel"], [type="url"], [type="number"], [type="password"]),
+    [contenteditable="true"],
+    [contenteditable="plaintext-only"],
+    [contenteditable=""]
+  ):focus:not([readonly])) .dock {
+    display: none;
+  }
+}
+
+.abas-integracao {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--color-borda);
+}
+
+.abas-integracao a {
+  display: grid;
+  min-height: 48px;
+  align-items: center;
+  padding-inline: 10px;
+  border-bottom: 2px solid transparent;
+  color: var(--color-concreto);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.abas-integracao a[aria-current="page"] {
+  border-bottom-color: currentColor;
+  color: var(--color-placa);
+}
+
+@media (forced-colors: active) {
+  .dock {
+    border-color: CanvasText;
+    background: Canvas;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .dock-marca {
+    forced-color-adjust: none;
+    background-color: Highlight;
+  }
+
+  .dock-item a[aria-current] {
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  .dock-item a:focus-visible {
+    outline-color: CanvasText;
+  }
+
+  .abas-integracao a[aria-current="page"] {
+    border-bottom-color: LinkText;
+  }
+}

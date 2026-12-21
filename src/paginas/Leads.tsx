@@ -80,7 +80,7 @@ export function Leads() {
   const paginas = dados ? Math.max(1, Math.ceil(dados.total / POR_PAGINA)) : 1
 
   return (
-    <div className="max-w-3xl">
+    <div>
       <h1 className="text-lg font-semibold">Leads</h1>
 
       <div className="mt-4 flex flex-wrap gap-2">
