@@ -504,7 +504,7 @@ function MioloFicha({ lead, proxima, aoAtualizar, aoIr, aoExcluir, aoNaoSalvar, 
           <button type="button" onClick={() => enviarAoCrm(false)} disabled={enviandoCrm} className="botao">
             {enviandoCrm ? 'Enviando…' : 'Enviar ao CRM'}
           </button>
-          {ia && (
+          {(ia || lead.mensagem.trim()) && (
             <button type="button" onClick={pedirOutraMensagem} disabled={escrevendo || editando} className="botao">
               Escrever outra mensagem
             </button>
