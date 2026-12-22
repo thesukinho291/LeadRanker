@@ -1,6 +1,7 @@
 // Dados de exemplo da demonstração. Tudo inventado: empresas fictícias, sites .exemplo
 // e telefones que não existem (+5515900000…), para nunca mandar mensagem para alguém de verdade.
-import { randomBytes, randomUUID } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
+import { idFixo } from '../db/semRepetir.js'
 import { calcularNota } from '../nota/calcularNota.js'
 import { descartarInventado, type ResultadoIa } from '../ia/validar.js'
 import type { AnaliseSite } from '../site/analisarSite.js'
@@ -92,7 +93,7 @@ export function dadosDaDemo(ownerId: string, origem: string, agora: Date): Dados
       camposPreenchidosOsm, editadoEm, agora, confianca, ia,
     })
     return {
-      id: randomUUID(),
+      id: idFixo('demo-lead', ownerId, String(i)),
       osm_type: 'node',
       osm_id: 900000001 + i,
       nome,
@@ -131,7 +132,7 @@ export function dadosDaDemo(ownerId: string, origem: string, agora: Date): Dados
   })
 
   const envio = (l: LeadDemo, status: string, http: number, erro: string | null, minutosAtras: number): EnvioDemo => ({
-    id: randomUUID(),
+    id: idFixo('demo-envio', ownerId, l.id),
     lead_id: l.id,
     status,
     tentativas: 1,

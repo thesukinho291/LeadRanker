@@ -1,6 +1,7 @@
 // Monta a conta de quem entrou na demonstração. Se a conta já tem perfil, não faz nada:
 // pode ser chamado a cada vez que a tela abre.
-import { daConta, type TabelaDaConta } from '../db/daConta.js'
+import { daConta } from '../db/daConta.js'
+import { gravarNovos } from '../db/semRepetir.js'
 import { dadosDaDemo, type DadosDemo } from './dados.js'
 
 export type { DadosDemo }
@@ -18,16 +19,18 @@ export const bancoDemoPadrao: BancoDemo = {
   },
   gravar: async (ownerId, d) => {
     const conta = daConta(ownerId)
-    const inserir = async (tabela: TabelaDaConta, linhas: Record<string, unknown>[]) => {
-      const { error } = await conta.insert(tabela, linhas)
+    // Os ids da demonstração são sempre os mesmos para cada dono. Se a tela pedir duas vezes ao mesmo
+    // tempo, ou se um pedido parar no meio, o próximo só completa o que falta.
+    await gravarNovos(conta, 'integracoes', [d.integracao], 'owner_id')
+    await gravarNovos(conta, 'leads', d.leads, 'id')
+    const novos = new Set((await gravarNovos<{ id: string }>(conta, 'envios', d.envios, 'id')).map((e) => e.id))
+    const tentativas = d.tentativas.filter((t) => novos.has(String(t.envio_id)))
+    if (tentativas.length > 0) {
+      const { error } = await conta.insert('envio_tentativas', tentativas)
       if (error) throw error
     }
-    await inserir('integracoes', [d.integracao])
-    await inserir('leads', d.leads)
-    await inserir('envios', d.envios)
-    await inserir('envio_tentativas', d.tentativas)
     // O perfil vai por último: é ele que marca a demonstração como pronta.
-    await inserir('perfis', [d.perfil])
+    await gravarNovos(conta, 'perfis', [d.perfil], 'owner_id')
   },
 }
 

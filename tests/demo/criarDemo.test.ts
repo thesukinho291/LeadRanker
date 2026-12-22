@@ -1,13 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
 import { criarAutenticar } from '../../server/auth/autenticar'
-import { criarDemo, type BancoDemo, type DadosDemo } from '../../server/demo/criarDemo'
+import { bancoDemoPadrao, criarDemo, type BancoDemo, type DadosDemo } from '../../server/demo/criarDemo'
 import { dadosDaDemo } from '../../server/demo/dados'
 import { criarRotasDemo } from '../../server/rotas/demo'
 import { esquemaResultadoIa } from '../../server/ia/validar'
 import type { Ambiente } from '../../server/tipos'
 
 const agora = new Date('2026-12-16T15:00:00Z')
+const { daConta } = vi.hoisted(() => ({ daConta: vi.fn() }))
+vi.mock('../../server/db/daConta', () => ({ daConta }))
 
 describe('dadosDaDemo', () => {
   const d = dadosDaDemo('dono-1', 'https://leadranker.exemplo', agora)
@@ -59,6 +61,36 @@ describe('criarDemo', () => {
     await criarDemo('dono-1', 'https://x', banco)
     await criarDemo('dono-1', 'https://x', banco)
     expect(gravados).toHaveLength(1)
+  })
+})
+
+describe('banco da demonstração', () => {
+  it('três pedidos no mesmo instante montam uma conta só, mesmo depois de um que parou no meio', async () => {
+    type Linha = Record<string, unknown>
+    const tabelas: Record<string, Linha[]> = { integracoes: [], leads: [], envios: [], envio_tentativas: [], perfis: [] }
+    let esbarrou = false
+    daConta.mockImplementation((owner_id: string) => ({
+      upsert: (t: string, linhas: Linha[], chave: string) => ({
+        select: async () => {
+          if (t === 'leads' && !esbarrou) {
+            esbarrou = true
+            return { data: null, error: { code: '23505' } }
+          }
+          const novas = linhas.map((l): Linha => ({ ...l, owner_id })).filter((l) => !tabelas[t].some((g) => g[chave] === l[chave]))
+          tabelas[t].push(...novas)
+          return { data: novas, error: null }
+        },
+      }),
+      insert: async (t: string, linhas: Linha[]) => { tabelas[t].push(...linhas); return { error: null } },
+    }))
+    const banco: BancoDemo = { ...bancoDemoPadrao, temPerfil: async () => false }
+    const primeira = dadosDaDemo('dono-1', 'https://x', agora)
+    tabelas.leads.push({ ...primeira.leads[0], owner_id: 'dono-1' })
+    await Promise.all([1, 2, 3].map(() => criarDemo('dono-1', 'https://x', banco)))
+    expect(Object.values(tabelas).map((linhas) => linhas.length)).toEqual([1, 15, 4, 4, 1])
+    const ids = new Set(tabelas.leads.map((l) => l.id))
+    for (const e of tabelas.envios) expect(ids.has(e.lead_id)).toBe(true)
+    expect(dadosDaDemo('dono-2', 'https://x', agora).leads[0].id).not.toBe(primeira.leads[0].id)
   })
 })
 

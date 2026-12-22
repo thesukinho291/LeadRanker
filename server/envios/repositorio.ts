@@ -1,6 +1,6 @@
 // Leitura e escrita de envios no banco, sempre pela conta do dono.
-import { createHash } from 'node:crypto'
 import { daConta } from '../db/daConta.js'
+import { gravarNovos, idFixo } from '../db/semRepetir.js'
 import type { StatusEnvio } from '../webhook/entregar.js'
 
 export type EnvioResumo = {
@@ -48,14 +48,6 @@ function achatar({ leads, ...resto }: Linha) {
   return { ...resto, lead_nome: leads?.nome ?? null } as unknown as DetalheEnvio
 }
 
-function idPrimeiroEnvio(ownerId: string, leadId: string) {
-  const bytes = createHash('sha256').update(JSON.stringify(['primeiro-envio', ownerId, leadId])).digest()
-  bytes[6] = (bytes[6] & 0x0f) | 0x80 // UUID versão 8
-  bytes[8] = (bytes[8] & 0x3f) | 0x80
-  const hex = bytes.toString('hex', 0, 16)
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
-}
-
 // Depois disso, um envio 'pendente' foi interrompido (a função da Vercel dura no máximo 60 s).
 // É o mesmo prazo da função pegar_envios_vencidos, na migração 0007.
 const INTERROMPIDO_MS = 5 * 60 * 1000
@@ -68,15 +60,11 @@ export const repositorioEnvios: RepositorioEnvios = {
   },
   async existentes(ownerId, ids) {
     if (ids.length === 0) return []
-    const conta = daConta(ownerId)
-    // Um lead com muitos reenvios não ocupa a página dos outros leads do lote.
-    const porLead = await Promise.all(ids.map(async (id) => {
-      const { data, error } = await conta.select('envios', 'id, lead_id')
-        .eq('lead_id', id).order('criado_em', { ascending: false }).limit(1).maybeSingle()
-      if (error) throw error
-      return data as EnvioCriado | null
-    }))
-    return porLead.filter((e) => e !== null)
+    const { data, error } = await daConta(ownerId).select('envios', 'id, lead_id').in('lead_id', ids).order('criado_em', { ascending: false })
+    if (error) throw error
+    const vistos = new Map<string, string>()
+    for (const e of data as unknown as EnvioCriado[]) if (!vistos.has(e.lead_id)) vistos.set(e.lead_id, e.id)
+    return [...vistos].map(([lead_id, id]) => ({ lead_id, id }))
   },
   async criar(ownerId, ids, forcar) {
     const conta = daConta(ownerId)
@@ -87,10 +75,8 @@ export const repositorioEnvios: RepositorioEnvios = {
       return { novos: data as EnvioCriado[], repetidos: [] }
     }
 
-    const comId = linhas.map((l) => ({ ...l, id: idPrimeiroEnvio(ownerId, l.lead_id) }))
-    const { data, error } = await conta.upsert('envios', comId, 'id', { ignoreDuplicates: true }).select('id, lead_id')
-    if (error) throw error
-    const novos = data as EnvioCriado[]
+    const comId = linhas.map((l) => ({ ...l, id: idFixo('primeiro-envio', ownerId, l.lead_id) }))
+    const novos = await gravarNovos<EnvioCriado>(conta, 'envios', comId, 'id', 'id, lead_id')
     const idsNovos = new Set(novos.map((e) => e.id))
     const repetidos = comId.filter((e) => !idsNovos.has(e.id)).map(({ id, lead_id }) => ({ id, lead_id }))
     return { novos, repetidos }
