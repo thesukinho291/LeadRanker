@@ -9,10 +9,11 @@ export type DadosMensagem = {
   perfil: Pick<Perfil, 'nome' | 'empresa' | 'oferta'>
 }
 
-function comoFrase(oferta: string) {
+function oQueFaz(oferta: string) {
   const texto = oferta.trim().split('\n')[0].replace(/[\s.!;,]+$/, '')
   // "Sites" vira "sites" no meio da frase, mas sigla ("TI") continua igual.
-  return /^\p{Lu}\p{Ll}/u.test(texto) ? texto[0].toLowerCase() + texto.slice(1) : texto
+  const frase = /^\p{Lu}\p{Ll}/u.test(texto) ? texto[0].toLowerCase() + texto.slice(1) : texto
+  return /^(?:faço|fazemos|crio|criamos|vendo|vendemos|ofereço|oferecemos|trabalho|trabalhamos|sou|somos|cuido|cuidamos)\s/.test(frase) ? frase : 'trabalho com ' + frase
 }
 
 export function mensagemPadrao({ nome, site, perfil }: DadosMensagem): string {
@@ -20,7 +21,7 @@ export function mensagemPadrao({ nome, site, perfil }: DadosMensagem): string {
   const achado = `Encontrei ${nome.trim() || 'vocês'} no mapa`
   const semSite = !site.trim() && ofertaDigital(perfil.oferta) ? ', mas lá não aparece um site' : ''
   return (
-    `Oi, tudo bem? Meu nome é ${perfil.nome.trim()}${empresa}, e trabalho com ${comoFrase(perfil.oferta)}. ` +
+    `Oi, tudo bem? Meu nome é ${perfil.nome.trim()}${empresa}, e ${oQueFaz(perfil.oferta)}. ` +
     `${achado}${semSite}. Posso te mostrar como funciona?`
   )
 }

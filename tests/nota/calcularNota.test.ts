@@ -156,6 +156,7 @@ describe('mensagemPadrao', () => {
     const site = { ...perfil, empresa: '', oferta: 'sites e software' }
     expect(mensagemPadrao({ nome: 'Padaria Exemplo', site: '', perfil: site })).toContain('no mapa, mas lá não aparece um site.')
     expect(mensagemPadrao({ nome: 'Padaria Exemplo', site: 'https://x.com', perfil: site })).not.toMatch(/aparece/)
+    expect(mensagemPadrao({ nome: 'Padaria Exemplo', site: '', perfil: { ...site, oferta: 'Faço sites' } })).toContain('Meu nome é Ana, e faço sites. ')
     expect(mensagemPadrao({ nome: '', site: 'https://x.com', perfil: { ...site, oferta: 'TI para lojas' } }))
       .toBe('Oi, tudo bem? Meu nome é Ana, e trabalho com TI para lojas. Encontrei vocês no mapa. Posso te mostrar como funciona?')
   })

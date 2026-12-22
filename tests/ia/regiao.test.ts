@@ -44,6 +44,9 @@ describe('conferirRegiao', () => {
     'Oi, aqui da PachBann, faço sites.',
     'Vi aqui no seu site que vocês trocam óleo.',
     'Achei vocês aqui no Google.',
+    'Trabalho aqui em Sorocaba e atendo pela internet.',
+    'Sou daqui de Sorocaba e faço sites.',
+    'Sou de Sorocaba e atendo empresas de Paracatu.',
   ])('mantém uma frase verdadeira ou sem alegação de proximidade: %j', (mensagem) => {
     expect(conferirRegiao(mensagem, 'Paracatu', 'Sorocaba, SP')).toBe(mensagem)
   })
@@ -60,10 +63,17 @@ describe('conferirRegiao', () => {
     'Trabalho aqui no centro.',
     'Somos aqui da nossa cidade.',
     'Atendo aqui na Vila Nova.',
+    'Sou de Paracatu e faço sites.',
+    'Sou daqui de Paracatu.',
+    'Moramos em Paracatu.',
     'Faço sites aqui em Paracatu, MG para vocês.',
     'Desenvolvo sites aqui na região e ofereço suporte presencial.',
   ])('recusa a frase quando tirar um trecho pode mudar o sentido: %j', (mensagem) => {
     expect(conferirRegiao(mensagem, 'Paracatu', 'Sorocaba, SP')).toBeNull()
+  })
+
+  it('aceita cidade escrita com símbolos no perfil', () => {
+    expect(conferirRegiao('Sou de Paracatu.', 'Paracatu (região [MG', 'Sorocaba (centro')).toBe('Sou de Paracatu.')
   })
 
   it('verifica todas as frases, mesmo quando uma referência à cidade é verdadeira', () => {

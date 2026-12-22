@@ -20,7 +20,7 @@ function mesmaCidade(a: Cidade, b: Cidade) {
 const proximidade = new RegExp([
   /\baqui\s+(?:mesmo\s+)?(?:na|no|nas|nos|da|do|das|dos|em|de|pel[ao]s?)\b/,
   /\b(?:aqui|a[ií])\s+(?:(?:bem|por)\s+)?(?:pertinho|perto)\b/,
-  /\b(?:por\s+aqui|daqui|vizinhos?|vizinhas?)\b/,
+  /\b(?:por\s+aqui|daqui(?:\s+(?:de|do|da))?|vizinhos?|vizinhas?)\b/,
   /\b(?:sou|somos|moro|moramos|trabalho|trabalhamos|atendo|atendemos)\s+(?:da|na)\s+regi[aã]o\b/,
   /\b(?:mesma|nossa|nesta|nessa|desta|dessa)\s+regi[aã]o\b/,
 ].map((expressao) => expressao.source).join('|'), 'giu')
@@ -28,7 +28,9 @@ const proximidade = new RegExp([
 const marcadorComNome = /^aqui (?:mesmo )?(?:na|no|nas|nos|da|do|das|dos)$/
 const pareceLugar = /^(?:(?:mesm|noss|su|voss)[ao]s? )?(?:regiao|cidade|bairro|centro|rua|avenida|av|vila|jardim|jd|parque|zona|distrito|interior|capital|estado|municipio|praca|rodovia|proximidades|redondezas|vizinhanca|grande)\b/
 const localSemNome = /^(?:aqui\s+(?:mesmo\s+)?(?:na|pela)\s+regi[aã]o|aqui\s+(?:(?:bem|por)\s+)?(?:perto|pertinho)|por\s+aqui)\b/iu
-const introduzCidade = /^(?:aqui\s+(?:mesmo\s+)?(?:em|de|na|no|da|do))$/iu
+const introduzCidade = /^(?:d?aqui\s+(?:mesmo\s+)?(?:em|de|na|no|da|do))$/iu
+// "Sou de Paracatu", "moramos em Paracatu": diz de onde a pessoa é, sem usar "aqui".
+const deOndeE = /\b(?:sou|somos|moro|moramos|estou|estamos|fico|ficamos|trabalho|trabalhamos|atendo|atendemos)\s+(?:em|de|do|da|no|na)\s+/giu
 const oferta = /(?:^|[.!?;,:\n])\s*(?:fa[cç]o|fazemos|crio|criamos|desenvolvo|desenvolvemos|ofere[cç]o|oferecemos|trabalho\s+com|trabalhamos\s+com)\s+([\p{L}\p{M}][\p{L}\p{M}\s-]*)$/iu
 const fimDoTrecho = /^\s*(?:[,.!?;]|$)/u
 
@@ -38,6 +40,13 @@ export function conferirRegiao(mensagem: string, cidadeEmpresa: string, cidadeRe
   if (mesmaCidade(empresa, remetente)) return mensagem
 
   const nomesIguais = empresa.nome === remetente.nome
+  const dizCidadeDaEmpresa = [...mensagem.matchAll(deOndeE)].some((achado) => {
+    const depois = normalizarTexto(mensagem.slice(achado.index + achado[0].length)).replace(/\s+/g, ' ')
+    // "Sorocaba do Sul" não é Sorocaba.
+    return empresa.nome !== '' && depois.startsWith(empresa.nome) && !/^(?:[\p{L}\p{N}]| d[aeo]s? )/u.test(depois.slice(empresa.nome.length))
+  })
+  if (!nomesIguais && dizCidadeDaEmpresa) return null
+
   const cortes: Array<{ inicio: number; fim: number }> = []
   for (const achado of mensagem.matchAll(proximidade)) {
     const antes = mensagem.slice(0, achado.index).trimEnd()
@@ -54,7 +63,7 @@ export function conferirRegiao(mensagem: string, cidadeEmpresa: string, cidadeRe
     if (introduzCidade.test(marcador)) {
       const trecho = depois.match(trechoDaCidade)?.[0] ?? ''
       const citada = lerCidade(trecho)
-      const antesDoComplemento = lerCidade(trecho.split(/\s+(?:para|com|desde)\s+/i)[0])
+      const antesDoComplemento = lerCidade(trecho.split(/\s+(?:para|com|desde|e)\s+/i)[0])
       if ([citada, antesDoComplemento].some((cidade) =>
         mesmaCidade(cidade, remetente) && (!nomesIguais || cidade.uf === remetente.uf),
       )) continue
