@@ -23,6 +23,10 @@ export type OpcoesIa = {
   cloudflare?: ConfigCloudflare | null
 }
 
+// Nome fixo: os apelidos "latest" levam aos modelos mais procurados, que vivem respondendo 503.
+export const MODELO_PADRAO = 'gemini-3.1-flash-lite'
+const MODELO_RESERVA = 'gemini-flash-lite-latest'
+
 // Respostas que querem dizer "o Google está cheio agora, tente daqui a pouco".
 const LOTADO = new Set([500, 502, 503, 504])
 const ESPERAS_ENTRE_RODADAS = [2000, 4000]
@@ -142,7 +146,8 @@ async function chamarGemini(
     if (sinal.aborted) return lotado
     console.error(`Gemini (${modelo}) respondeu`, resposta.status)
     if (resposta.status === 429) return { ok: false, motivo: 'limite' }
-    return LOTADO.has(resposta.status) || (temCloudflare && resposta.status >= 500) ? lotado : erro
+    // 404: o Google aposentou o modelo. Vale tentar o próximo.
+    return resposta.status === 404 || LOTADO.has(resposta.status) || (temCloudflare && resposta.status >= 500) ? lotado : erro
   }
 
   try {
@@ -163,8 +168,8 @@ export async function analisarComIa(entrada: EntradaIa, perfil: Perfil, o: Opcoe
   const fim = inicio + Math.min(o.prazoMs ?? PRAZO_TOTAL_MS, PRAZO_TOTAL_MS)
   const tempoRestante = () => fim - agora()
   const chave = o.chave ?? process.env.GEMINI_API_KEY ?? ''
-  const principal = o.modelo ?? process.env.GEMINI_MODELO ?? 'gemini-flash-latest'
-  const reserva = o.modeloReserva ?? 'gemini-flash-lite-latest'
+  const principal = o.modelo ?? (process.env.GEMINI_MODELO?.trim() || MODELO_PADRAO)
+  const reserva = o.modeloReserva ?? MODELO_RESERVA
   const config = o.cloudflare === undefined ? {
     accountId: process.env.CLOUDFLARE_ACCOUNT_ID ?? '',
     token: process.env.CLOUDFLARE_API_TOKEN ?? '',

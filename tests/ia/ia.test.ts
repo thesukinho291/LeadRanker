@@ -401,6 +401,32 @@ describe('analisarComIa com Gemini sobrecarregado', () => {
     return { esperas, agora: () => agora, esperar: async (ms: number) => { esperas.push(ms); agora += ms } }
   }
 
+  it('modelo aposentado pelo Google (404): segue para o reserva', async () => {
+    const modelos: string[] = []
+    const f = vi.fn(async (u: unknown) => {
+      modelos.push(String(u).match(/models\/([^:]+)/)![1])
+      return modelos.length === 1 ? new Response('gone', { status: 404 }) : respostaGemini(JSON.stringify(ia))
+    }) as unknown as typeof fetch
+    const r = await analisarComIa(entrada, perfil, { fetch: f, chave: 'k', modelo: 'principal', modeloReserva: 'reserva' })
+    expect(r.ok).toBe(true)
+    expect(modelos).toEqual(['principal', 'reserva'])
+  })
+
+  it('sem modelo configurado, usa um de nome fixo e deixa o apelido "latest" de reserva', async () => {
+    vi.stubEnv('GEMINI_MODELO', '')
+    try {
+      const modelos: string[] = []
+      const f = vi.fn(async (u: unknown) => {
+        modelos.push(String(u).match(/models\/([^:]+)/)![1])
+        return modelos.length === 1 ? new Response('busy', { status: 503 }) : respostaGemini(JSON.stringify(ia))
+      }) as unknown as typeof fetch
+      await analisarComIa(entrada, perfil, { fetch: f, chave: 'k', modelo: undefined })
+      expect(modelos).toEqual(['gemini-3.1-flash-lite', 'gemini-flash-lite-latest'])
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('os dois lotados: espera um pouco e tenta de novo', async () => {
     const r0 = relogio()
     const modelos: string[] = []

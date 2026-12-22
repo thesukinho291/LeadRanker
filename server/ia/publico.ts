@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { CHAVES_RAMOS, RAMOS } from '../polos/ramos.js'
 import type { ConfigCloudflare } from './cloudflare.js'
+import { MODELO_PADRAO } from './gemini.js'
 
 const ramo = z.enum(CHAVES_RAMOS)
 const camposPublico = z.object({
@@ -95,7 +96,7 @@ export async function classificarOferta(oferta: string, opcoes: OpcoesPublico = 
   const buscar = opcoes.fetch ?? fetch
   const chave = (opcoes.chave ?? process.env.GEMINI_API_KEY ?? '').trim()
   const modeloConfigurado = process.env.GEMINI_MODELO?.trim()
-  const modelo = modeloConfigurado?.includes('flash-lite') ? modeloConfigurado : 'gemini-flash-lite-latest'
+  const modelo = modeloConfigurado?.includes('flash-lite') ? modeloConfigurado : MODELO_PADRAO
   const cloudflare = opcoes.cloudflare === undefined ? {
     accountId: process.env.CLOUDFLARE_ACCOUNT_ID ?? '',
     token: process.env.CLOUDFLARE_API_TOKEN ?? '',

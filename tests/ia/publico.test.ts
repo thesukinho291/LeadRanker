@@ -11,7 +11,7 @@ it('usa flash-lite e separa a oferta das instruções', async () => {
   expect(await classificarOferta(oferta, { fetch: buscar, chave: 'teste', cloudflare: null }))
     .toEqual({ alvos: ['mercado'], concorrentes: ['software'], falta_site_ajuda: false })
   const [url, opcoes] = buscar.mock.calls[0]
-  expect(url).toContain('flash-lite')
+  expect(url).toContain('/gemini-3.1-flash-lite:')
   const corpo = JSON.parse(String(opcoes?.body))
   expect(corpo.systemInstruction.parts[0].text).not.toContain(oferta)
   expect(corpo.contents[0].parts[0].text).toContain(oferta)
