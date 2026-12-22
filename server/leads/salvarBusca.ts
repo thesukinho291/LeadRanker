@@ -37,6 +37,7 @@ export function montarLinhas(
   cidade: string,
   nicho: string,
   agora: Date,
+  oferta?: string,
 ): Lead[] {
   const porOsm = new Map(existentes.map((e) => [`${e.osm_type}/${e.osm_id}`, e]))
   const jaVistos = existentes.map((e) => ({ id: e.id, telefone: e.telefone, site: e.site, nome: e.nome, lat: e.lat, lon: e.lon }))
@@ -79,6 +80,8 @@ export function montarLinhas(
       instagram,
       email: emp.email,
       site: analise,
+      siteCadastrado: site,
+      oferta,
       rede: emp.rede,
       motivoRede: emp.motivoRede,
       camposPreenchidosOsm: emp.camposPreenchidosOsm,
@@ -128,8 +131,11 @@ export async function salvarBusca(
   empresas: EmpresaBruta[],
   cidade: string,
   nicho: string,
-  agora = new Date(),
-  conta: Pick<ReturnType<typeof daConta>, 'select' | 'upsert'> = daConta(ownerId),
+  { oferta, agora = new Date(), conta = daConta(ownerId) }: {
+    oferta?: string
+    agora?: Date
+    conta?: Pick<ReturnType<typeof daConta>, 'select' | 'upsert'>
+  } = {},
 ): Promise<Lead[]> {
   if (empresas.length === 0) return []
   // O Supabase devolve no máximo 1.000 linhas por vez. Lead que ficasse de fora perderia o que a pessoa editou.
@@ -140,7 +146,7 @@ export async function salvarBusca(
     existentes.push(...(data as unknown as LeadExistente[]))
     if (data.length < LINHAS_POR_VEZ) break
   }
-  const linhas = montarLinhas(empresas, existentes, cidade, nicho, agora)
+  const linhas = montarLinhas(empresas, existentes, cidade, nicho, agora, oferta)
   const { data, error } = await conta.upsert('leads', linhas, 'owner_id,osm_type,osm_id').select()
   if (error) throw error
   const salvos = (data as unknown as Lead[]).map(({ owner_id: _o, ...resto }) => resto)

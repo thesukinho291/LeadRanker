@@ -17,7 +17,7 @@ const umaEmpresa: EmpresaBruta = {
 }
 
 function montar(extra: Partial<DepsBuscas> = {}) {
-  const salvas: Array<{ ownerId: string; empresas: EmpresaBruta[] }> = []
+  const salvas: Array<{ ownerId: string; empresas: EmpresaBruta[]; oferta?: string }> = []
   let buscasNaHora = 0
   const existentes = new Set<string>()
   const deps: DepsBuscas = {
@@ -26,8 +26,9 @@ function montar(extra: Partial<DepsBuscas> = {}) {
     lerCacheBusca: async () => null,
     usarLimite: async () => ++buscasNaHora <= 10,
     existentes: async () => new Set(existentes),
-    salvar: async (ownerId, empresas) => {
-      salvas.push({ ownerId, empresas })
+    lerPerfil: async () => null,
+    salvar: async (ownerId, empresas, _cidade, _nicho, oferta) => {
+      salvas.push({ ownerId, empresas, oferta })
       for (const e of empresas) existentes.add(`${e.osmType}/${e.osmId}`)
       return empresas.map((e) => ({ id: `id-${e.osmId}`, nome: e.nome }))
     },
@@ -51,6 +52,18 @@ function buscar(app: Hono<Ambiente>, corpo: unknown, token = 'jwt-bom') {
 const valida = { cidade: 'Sorocaba', nicho: 'padaria', quantidade: 10 }
 
 describe('POST /buscas', () => {
+  it('passa a oferta do perfil para a nota da busca', async () => {
+    const { app, salvas } = montar({ lerPerfil: async () => ({ oferta: 'criação de sites' }) })
+    expect((await buscar(app, valida)).status).toBe(201)
+    expect(salvas[0].oferta).toBe('criação de sites')
+  })
+
+  it('salva a busca com oferta neutra se a leitura do perfil falhar', async () => {
+    const { app, salvas } = montar({ lerPerfil: async () => { throw new Error('Perfil indisponível') } })
+    expect((await buscar(app, valida)).status).toBe(201)
+    expect(salvas[0].oferta).toBeUndefined()
+  })
+
   it('busca, salva e responde 201 com os leads', async () => {
     const { app, salvas } = montar()
     const r = await buscar(app, valida)
