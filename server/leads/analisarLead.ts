@@ -87,6 +87,14 @@ export function alegaFalhaDoSite(valor: unknown) {
   })
 }
 
+// O mapa não mostrar um site não prova que ele não existe: a empresa pode ter um.
+export function semAfirmarQueNaoTemSite(mensagem: string) {
+  return mensagem.replace(
+    /\b(n[ãa]o (?:tem|têm|possui|possuem) (?:um |nenhum )?site)(?: pr[óo]prio)?(?: na internet| no ar)?(?! (?:cadastrad|no mapa|n[ao] (?:mapa|cadastro)))\b/giu,
+    '$1 cadastrado no mapa',
+  )
+}
+
 const combinaIncerto = { nivel: 'incerto', motivo: 'Não achei prova suficiente de que combina com a oferta.', prova: '' } as const
 
 function conferirIa<T extends Partial<ResultadoIa>>(ia: T, mensagem: string): T {
@@ -192,9 +200,8 @@ export async function analisarLead(lead: Lead, perfil: Perfil, deps: DepsAnalise
   const resultado = resposta.ok ? resposta.ia : iaAnterior && { ...iaAnterior as Partial<ResultadoIa>, analise_falhou: true }
   const conferida = siteIncerto && resultado ? conferirIa(resultado, mensagem) : resultado
   // Mensagem que finge ser da mesma cidade perde esse trecho. Se não der para tirar, vale a padrão.
-  const ia = resposta.ok && conferida
-    ? { ...conferida, mensagem: conferirRegiao(texto(conferida.mensagem), texto(lead.cidade), perfil.cidade) ?? mensagem }
-    : conferida
+  const daRegiao = conferirRegiao(texto(conferida?.mensagem), texto(lead.cidade), perfil.cidade) ?? mensagem
+  const ia = resposta.ok && conferida ? { ...conferida, mensagem: site ? daRegiao : semAfirmarQueNaoTemSite(daRegiao) } : conferida
   const nota = notaDoLead({ ...lead, whatsapp, ia }, analise, confianca, agora, perfil.oferta)
 
   const base: Lead = {

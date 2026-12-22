@@ -297,7 +297,9 @@ function MioloFicha({ lead, proxima, aoAtualizar, aoIr, aoExcluir, aoNaoSalvar, 
         {temAvisos && (
           <div className="ficha-avisos">
             {partes?.pontos.provisoria && (
-              <p className="text-stone-600">Nota só com dados do mapa. Muda quando eu ler o site.</p>
+              <p className="text-stone-600">
+                {ia ? 'Nota provisória: não consegui confirmar todos os dados.' : 'Nota só com dados do mapa. Muda quando eu ler o site.'}
+              </p>
             )}
             {lead.rede && (
               <p className="text-amber-800">Parece ser rede ou franquia{lead.motivo_rede ? `: ${lead.motivo_rede}` : ''}.</p>

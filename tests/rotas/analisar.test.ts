@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
 import { criarAutenticar } from '../../server/auth/autenticar'
 import { criarRotasLeads } from '../../server/rotas/leads'
-import { alegaFalhaDoSite, type DepsAnalise } from '../../server/leads/analisarLead'
+import { alegaFalhaDoSite, semAfirmarQueNaoTemSite, type DepsAnalise } from '../../server/leads/analisarLead'
 import type { Lead, RepositorioLeads } from '../../server/leads/repositorio'
 import type { Perfil } from '../../server/ia/instrucao'
 import { mensagemPadrao } from '../../server/nota/mensagemPadrao'
@@ -245,6 +245,17 @@ describe('POST /leads/:id/analisar', () => {
     expect(lead.mensagem).toBe('Oi! Faço sites. Quer ver?')
     expect(lead.ia.mensagem).toBe(lead.mensagem)
     expect((await (await analisar(comMensagem('Oi, sou seu vizinho!'))).json()).lead.mensagem).toBe(padrao)
+  })
+
+  it.each([
+    ['Vi que o Sr Bicho ainda não tem site. Posso ajudar?', 'Vi que o Sr Bicho ainda não tem site cadastrado no mapa. Posso ajudar?'],
+    ['Vi que a DS não tem um site na internet.', 'Vi que a DS não tem um site cadastrado no mapa.'],
+    ['Vi que a DS não tem site cadastrado. Quer ver?', 'Vi que a DS não tem site cadastrado. Quer ver?'],
+    ['Vi que vocês não têm site no mapa.', 'Vi que vocês não têm site no mapa.'],
+    ['Não achei o site de vocês.', 'Não achei o site de vocês.'],
+    ['Vi que não tem sites parecidos.', 'Vi que não tem sites parecidos.'],
+  ])('%s não afirma o que o mapa não prova', (dita, esperada) => {
+    expect(semAfirmarQueNaoTemSite(dita)).toBe(esperada)
   })
 
   it('troca a mensagem padrão antiga, que podia falar mal do site sem certeza', async () => {
