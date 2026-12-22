@@ -34,8 +34,10 @@ const ATRASO_CLOUDFLARE_MS = 6000
 const PAUSA_GEMINI_MS = 3 * 60_000
 const indisponivelAte = new Map<string, number>()
 
+export const DEMOROU = 'demorou'
 const erro: RespostaIa = { ok: false, motivo: 'erro' }
 const lotado: RespostaIa = { ok: false, motivo: 'lotado' }
+const semRespostaNoPrazo: RespostaIa = { ok: false, motivo: 'lotado' }
 
 function iniciarComPrazo<T>(ms: number, executar: (sinal: AbortSignal) => Promise<T>, expirado: T) {
   const controle = new AbortController()
@@ -43,8 +45,10 @@ function iniciarComPrazo<T>(ms: number, executar: (sinal: AbortSignal) => Promis
   const prazo = new Promise<T>((resolve) => {
     controle.signal.addEventListener('abort', () => resolve(expirado), { once: true })
   })
-  const cancelar = () => { if (!terminou) controle.abort() }
-  const timer = setTimeout(cancelar, ms)
+  // O motivo separa "demorou demais", que vai para o log, de "a outra IA respondeu antes".
+  const parar = (motivo: string) => { if (!terminou) controle.abort(motivo) }
+  const cancelar = () => parar('cancelado')
+  const timer = setTimeout(() => parar(DEMOROU), ms)
   const resultado = Promise.race([prazo, Promise.resolve().then(() => executar(controle.signal))])
     .catch(() => expirado)
     .finally(() => {
@@ -129,7 +133,7 @@ async function chamarGemini(
       signal: sinal,
     })
   } catch {
-    if (!sinal.aborted) console.error(`Gemini (${modelo}) não respondeu`)
+    if (!sinal.aborted || sinal.reason === DEMOROU) console.error(`Gemini (${modelo}) não respondeu`)
     return lotado
   }
 
@@ -184,6 +188,7 @@ export async function analisarComIa(entrada: EntradaIa, perfil: Perfil, o: Opcoe
   const modelos = chave ? [...new Set([principal, reserva])] : []
   let gemini: RespostaIa = erro
   let proximoModelo = 0
+  let repetirCloudflare: (() => Promise<RespostaIa>) | null = null
 
   const registrarSucesso = (resposta: RespostaIa, provedor: 'Gemini' | 'Cloudflare') => {
     console.info('IA respondeu', { provedor, ms: agora() - inicio })
@@ -210,13 +215,17 @@ export async function analisarComIa(entrada: EntradaIa, perfil: Perfil, o: Opcoe
       options: { rejectIfBusy: true },
     })
     const iniciarCloudflare = (ms: number) => iniciarComPrazo(Math.min(TEMPO_CLOUDFLARE_MS, ms),
-      (sinal) => analisarComCloudflare(cloudflare, f, sinal, corpoReserva, validar), lotado)
+      (sinal) => analisarComCloudflare(cloudflare, f, sinal, corpoReserva, validar), semRespostaNoPrazo)
+    const registrarFalha = (resposta: RespostaIa) => {
+      if (resposta === semRespostaNoPrazo) repetirCloudflare = () => iniciarCloudflare(tempoRestante()).resultado
+    }
 
     if (!chave || indisponivelAte.has(principal)) {
       // Deixa tempo para o Gemini caso a Cloudflare falhe em um prazo curto.
       const limite = chave ? tempoRestante() / 2 : tempoRestante()
       const resposta = await iniciarCloudflare(limite).resultado
       if (resposta.ok) return registrarSucesso(resposta, 'Cloudflare')
+      registrarFalha(resposta)
     } else {
       const chamadaGemini = iniciarGemini(principal)
       proximoModelo = 1
@@ -248,6 +257,7 @@ export async function analisarComIa(entrada: EntradaIa, perfil: Perfil, o: Opcoe
           gemini = primeira.provedor === 'Gemini' ? primeira.resposta : outra.resposta
           if (!cedo) registrarGemini(principal, gemini)
           if (outra.resposta.ok) return registrarSucesso(outra.resposta, outra.provedor)
+          registrarFalha(primeira.provedor === 'Cloudflare' ? primeira.resposta : outra.resposta)
         } finally {
           chamadaCloudflare.cancelar()
         }
@@ -285,6 +295,13 @@ export async function analisarComIa(entrada: EntradaIa, perfil: Perfil, o: Opcoe
       if (gemini.motivo === 'lotado') lotou = true
     }
 
+    // A Cloudflare costuma responder em 5 a 10 s. Se demorou uma vez, vale mais uma tentativa.
+    if (repetirCloudflare && tempoRestante() >= TEMPO_MINIMO_MS) {
+      const repetir: () => Promise<RespostaIa> = repetirCloudflare
+      repetirCloudflare = null
+      const resposta = await repetir()
+      if (resposta.ok) return registrarSucesso(resposta, 'Cloudflare')
+    }
     if (gemini.ok || gemini.motivo === 'erro' || !lotou) break
   }
 

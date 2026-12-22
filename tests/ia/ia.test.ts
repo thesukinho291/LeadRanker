@@ -233,6 +233,25 @@ describe('Cloudflare como reserva', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it('se a Cloudflare não responde em 15 s, registra e tenta mais uma vez', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const lotado = async () => new Response(null, { status: 503 })
+      const opcoes = simular(sucesso)
+      opcoes.fetch.mockImplementationOnce(lotado)
+        .mockImplementationOnce((_url, init) => new Promise((_ok, falhar) => init?.signal?.addEventListener('abort', () => falhar(init.signal?.reason))))
+        .mockImplementationOnce(lotado)
+      const resultado = analisarComIa(entrada, perfil, opcoes)
+      await vi.advanceTimersByTimeAsync(15_000)
+      expect(await resultado).toMatchObject({ ok: true })
+      expect(opcoes.fetch).toHaveBeenCalledTimes(4)
+      expect(String(opcoes.fetch.mock.calls[3][0])).toContain('api.cloudflare.com')
+      expect(log.mock.calls.some(([texto]) => String(texto).startsWith('Cloudflare falhou'))).toBe(true)
+    } finally {
+      log.mockRestore()
+    }
+  })
+
   it('limita todas as tentativas a 45 s mesmo se a opção pedir mais', async () => {
     const opcoes = simular()
     opcoes.fetch.mockImplementation(async () => new Promise(() => {}))

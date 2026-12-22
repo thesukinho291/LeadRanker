@@ -19,7 +19,7 @@ function oQueFaz(oferta: string) {
 export function mensagemPadrao({ nome, site, perfil }: DadosMensagem): string {
   const empresa = perfil.empresa.trim() ? `, da ${perfil.empresa.trim()}` : ''
   const achado = `Encontrei ${nome.trim() || 'vocês'} no mapa`
-  const semSite = !site.trim() && ofertaDigital(perfil.oferta) ? ', mas lá não aparece um site' : ''
+  const semSite = !site.trim() && ofertaDigital(perfil.oferta) ? ', mas não achei o site de vocês' : ''
   return (
     `Oi, tudo bem? Meu nome é ${perfil.nome.trim()}${empresa}, e ${oQueFaz(perfil.oferta)}. ` +
     `${achado}${semSite}. Posso te mostrar como funciona?`

@@ -248,10 +248,10 @@ describe('POST /leads/:id/analisar', () => {
   })
 
   it.each([
-    ['Vi que o Sr Bicho ainda não tem site. Posso ajudar?', 'Vi que o Sr Bicho ainda não tem site cadastrado no mapa. Posso ajudar?'],
-    ['Vi que a DS não tem um site na internet.', 'Vi que a DS não tem um site cadastrado no mapa.'],
-    ['Vi que a DS não tem site cadastrado. Quer ver?', 'Vi que a DS não tem site cadastrado. Quer ver?'],
-    ['Vi que vocês não têm site no mapa.', 'Vi que vocês não têm site no mapa.'],
+    ['Aqui é o Mário, faço sites. Vi que o Sr Bicho ainda não tem site. Posso ajudar?', 'Aqui é o Mário, faço sites. Não achei o site de vocês. Posso ajudar?'],
+    ['Oi! Vi que a DS não tem um site na internet para mostrar os serviços.', 'Oi! Não achei o site de vocês.'],
+    ['Oi, a DS não tem site cadastrado, quer ver uma ideia?', 'Oi, não achei o site de vocês, quer ver uma ideia?'],
+    ['Como vocês não têm site, posso criar um?', 'Não achei o site de vocês, posso criar um?'],
     ['Não achei o site de vocês.', 'Não achei o site de vocês.'],
     ['Vi que não tem sites parecidos.', 'Vi que não tem sites parecidos.'],
   ])('%s não afirma o que o mapa não prova', (dita, esperada) => {

@@ -1,5 +1,5 @@
 // IA reserva: Cloudflare Workers AI.
-import type { RespostaIa } from './gemini.js'
+import { DEMOROU, type RespostaIa } from './gemini.js'
 import type { ResultadoIa } from './validar.js'
 
 export type ConfigCloudflare = { accountId: string; token: string; modelo?: string }
@@ -57,6 +57,6 @@ export async function analisarComCloudflare(
   } catch (erro) {
     if (tempoEsgotado(sinal, erro)) motivo = 'lotado'
   }
-  if (!sinal.aborted) console.error(`Cloudflare falhou (${motivo})`, { status: status ?? null, code: code ?? null })
+  if (!sinal.aborted || sinal.reason === DEMOROU) console.error(`Cloudflare falhou (${motivo})`, { status: status ?? null, code: code ?? null })
   return { ok: false, motivo }
 }

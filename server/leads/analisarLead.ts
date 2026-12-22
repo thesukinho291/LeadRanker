@@ -87,12 +87,11 @@ export function alegaFalhaDoSite(valor: unknown) {
   })
 }
 
-// O mapa não mostrar um site não prova que ele não existe: a empresa pode ter um.
+// Não aparecer site no nosso mapa não prova que ele não existe. Troca o trecho pelo que é certo: nós não achamos.
+const afirmaSemSite = /(^|[.!?;,:]\s*)[^.!?;,:]*?\bn[ãa]o (?:tem|têm|possui|possuem) (?:um |nenhum )?site(?![\p{L}\p{N}])[^.!?;,:]*/giu
+
 export function semAfirmarQueNaoTemSite(mensagem: string) {
-  return mensagem.replace(
-    /\b(n[ãa]o (?:tem|têm|possui|possuem) (?:um |nenhum )?site)(?: pr[óo]prio)?(?: na internet| no ar)?(?! (?:cadastrad|no mapa|n[ao] (?:mapa|cadastro)))\b/giu,
-    '$1 cadastrado no mapa',
-  )
+  return mensagem.replace(afirmaSemSite, (_trecho, antes: string) => `${antes}${/^$|[.!?]/.test(antes) ? 'Não' : 'não'} achei o site de vocês`)
 }
 
 const combinaIncerto = { nivel: 'incerto', motivo: 'Não achei prova suficiente de que combina com a oferta.', prova: '' } as const
