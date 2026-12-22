@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { montarInstrucao, type Perfil } from '../../server/ia/instrucao'
 import { analisarComIa as analisar, type OpcoesIa } from '../../server/ia/gemini'
 import { descartarInventado, type ResultadoIa } from '../../server/ia/validar'
@@ -32,6 +32,10 @@ function respostaGemini(texto: string) {
 describe('Cloudflare como reserva', () => {
   const cloudflare = { accountId: 'conta-de-teste', token: 'token-de-teste' }
   const sucesso = (response: unknown = ia) => Response.json({ success: true, result: { response } })
+  let numero = 0
+
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
 
   function simular(...respostas: Array<() => Response>) {
     const fetch = vi.fn<typeof globalThis.fetch>(async () => {
@@ -40,15 +44,15 @@ describe('Cloudflare como reserva', () => {
       return responder()
     })
     const esperar = vi.fn(async (_ms: number) => {})
-    return { fetch, esperar, chave: 'k', cloudflare }
+    return { fetch, esperar, chave: 'k', cloudflare, modelo: `teste-${++numero}` }
   }
 
-  it.each([503, 429])('usa a reserva logo após os dois Gemini retornarem %i', async (status) => {
+  it.each([503, 429, 507])('usa a Cloudflare logo após o primeiro Gemini retornar %i', async (status) => {
     const falha = () => new Response(null, { status })
-    const opcoes = simular(falha, falha, sucesso)
+    const opcoes = simular(falha, sucesso)
     expect(await analisarComIa(entrada, perfil, opcoes)).toEqual({ ok: true, ia })
     expect(opcoes.fetch.mock.calls.map(([url]) => new URL(String(url)).hostname)).toEqual([
-      'generativelanguage.googleapis.com', 'generativelanguage.googleapis.com', 'api.cloudflare.com',
+      'generativelanguage.googleapis.com', 'api.cloudflare.com',
     ])
     expect(opcoes.esperar).not.toHaveBeenCalled()
   })
@@ -102,7 +106,7 @@ describe('Cloudflare como reserva', () => {
     const opcoes = simular(lotado, lotado, lotado, () => respostaGemini(JSON.stringify(ia)))
     expect(await analisarComIa(entrada, perfil, opcoes)).toEqual({ ok: true, ia })
     expect(opcoes.fetch.mock.calls.map(([url]) => new URL(String(url)).hostname)).toEqual([
-      'generativelanguage.googleapis.com', 'generativelanguage.googleapis.com', 'api.cloudflare.com',
+      'generativelanguage.googleapis.com', 'api.cloudflare.com', 'generativelanguage.googleapis.com',
       'generativelanguage.googleapis.com',
     ])
     expect(opcoes.esperar.mock.calls).toEqual([[2000]])
@@ -110,7 +114,7 @@ describe('Cloudflare como reserva', () => {
 
   it('com as duas IAs sem cota, avisa o limite do Gemini', async () => {
     const semCota = () => new Response(null, { status: 429 })
-    const opcoes = simular(semCota, semCota, () => Response.json({ errors: [{ code: 3040 }] }, { status: 429 }))
+    const opcoes = simular(semCota, () => Response.json({ errors: [{ code: 3040 }] }, { status: 429 }), semCota)
     expect(await analisarComIa(entrada, perfil, opcoes)).toEqual({ ok: false, motivo: 'limite' })
     expect(opcoes.fetch).toHaveBeenCalledTimes(3)
     expect(opcoes.esperar).not.toHaveBeenCalled()
@@ -134,7 +138,7 @@ describe('Cloudflare como reserva', () => {
 
   it('segue tentando se um Gemini está lotado e o outro no limite', async () => {
     const http = (status: number) => () => new Response(null, { status })
-    const opcoes = simular(http(503), http(429), http(503), () => respostaGemini(JSON.stringify(ia)))
+    const opcoes = simular(http(503), http(503), http(429), () => respostaGemini(JSON.stringify(ia)))
     expect(await analisarComIa(entrada, perfil, opcoes)).toEqual({ ok: true, ia })
     expect(opcoes.fetch).toHaveBeenCalledTimes(4)
   })
@@ -143,49 +147,131 @@ describe('Cloudflare como reserva', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
       const opcoes = simular(() => new Response('API key not valid', { status: 400 }))
-      await analisarComIa(entrada, perfil, { ...opcoes, cloudflare: null })
+      await analisarComIa(entrada, perfil, { ...opcoes, modelo: 'principal', cloudflare: null })
       const registros = JSON.stringify(log.mock.calls)
-      for (const valor of ['principal', '400', 'API key not valid']) expect(registros).toContain(valor)
+      for (const valor of ['principal', '400']) expect(registros).toContain(valor)
+      expect(registros).not.toContain('API key not valid')
     } finally {
       log.mockRestore()
     }
   })
 
-  it('reserva 15 s no prazo e envia o mesmo pedido no formato da Cloudflare', async () => {
-    const timeout = vi.spyOn(AbortSignal, 'timeout')
-    let tempo = 0
-    const limites: number[] = []
-    timeout.mockImplementation((ms) => {
-      limites.push(ms)
-      return new AbortController().signal
+  it('envia o mesmo pedido, com acentos, no formato da Cloudflare', async () => {
+    const opcoes = simular(() => new Response(null, { status: 503 }), sucesso)
+    expect(await analisarComIa(entrada, perfil, opcoes)).toEqual({ ok: true, ia })
+    const [, gemini] = opcoes.fetch.mock.calls[0]
+    const [url, init] = opcoes.fetch.mock.calls[1]
+    expect(url).toBe('https://api.cloudflare.com/client/v4/accounts/conta-de-teste/ai/run/@cf/openai/gpt-oss-120b')
+    expect(new Headers(init?.headers).get('Authorization')).toBe(`Bearer ${cloudflare.token}`)
+    expect(String(init?.body)).not.toContain(cloudflare.token)
+    const pedido = JSON.parse(String(gemini?.body))
+    expect(pedido.contents[0].parts[0].text).toContain('português do Brasil com acentos')
+    expect(JSON.parse(String(init?.body))).toMatchObject({
+      messages: [
+        { role: 'system', content: pedido.systemInstruction.parts[0].text },
+        { role: 'user', content: pedido.contents[0].parts[0].text },
+      ],
+      response_format: { type: 'json_schema', json_schema: { type: 'object', properties: {
+        telefone_normalizado: { type: ['string', 'null'] },
+      } } },
+      max_tokens: 2500, reasoning_effort: 'low', temperature: 0.7, options: { rejectIfBusy: true },
     })
+  })
+
+  const semAcentos = { ...ia, mensagem: 'Aqui e o Mario, faco sites. Se fizer sentido para voces.' }
+
+  it('descarta a mensagem sem acentos dos dois provedores', async () => {
+    const opcoes = simular(() => respostaGemini(JSON.stringify(semAcentos)), () => sucesso(semAcentos))
+    expect(await analisarComIa(entrada, perfil, opcoes)).toEqual({ ok: false, motivo: 'erro' })
+    expect(opcoes.fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('espera 6 s e cancela o Gemini quando a Cloudflare responde certo', async () => {
+    const opcoes = simular()
+    opcoes.fetch.mockImplementationOnce((_url, init) => new Promise((_resolver, rejeitar) => {
+      init?.signal?.addEventListener('abort', () => rejeitar(init.signal?.reason), { once: true })
+    })).mockImplementationOnce(async () => sucesso())
+    const log = vi.spyOn(console, 'info').mockImplementation(() => {})
     try {
-      const lento = () => {
-        tempo += limites.at(-1)!
-        return new Response(null, { status: 503 })
-      }
-      const opcoes = simular(lento, lento, sucesso)
-      expect(await analisarComIa(entrada, perfil, { ...opcoes, agora: () => tempo })).toEqual({ ok: true, ia })
-      expect(limites).toEqual([20_000, 10_000, 15_000])
-      const [, gemini] = opcoes.fetch.mock.calls[0]
-      const [url, init] = opcoes.fetch.mock.calls[2]
-      expect(url).toBe('https://api.cloudflare.com/client/v4/accounts/conta-de-teste/ai/run/@cf/openai/gpt-oss-120b')
-      expect(new Headers(init?.headers).get('Authorization')).toBe(`Bearer ${cloudflare.token}`)
-      expect(String(init?.body)).not.toContain(cloudflare.token)
-      const pedido = JSON.parse(String(gemini?.body))
-      expect(JSON.parse(String(init?.body))).toMatchObject({
-        messages: [
-          { role: 'system', content: pedido.systemInstruction.parts[0].text },
-          { role: 'user', content: pedido.contents[0].parts[0].text },
-        ],
-        response_format: { type: 'json_schema', json_schema: { type: 'object', properties: {
-          telefone_normalizado: { type: ['string', 'null'] },
-        } } },
-        max_tokens: 2500, reasoning_effort: 'low', temperature: 0.7, options: { rejectIfBusy: true },
-      })
+      const resultado = analisarComIa(entrada, perfil, opcoes)
+      await vi.advanceTimersByTimeAsync(5999)
+      expect(opcoes.fetch).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(await resultado).toEqual({ ok: true, ia })
+      expect(opcoes.fetch.mock.calls[0][1]?.signal?.aborted).toBe(true)
+      expect(opcoes.fetch.mock.calls[1][1]?.signal?.aborted).toBe(false)
+      expect(log).toHaveBeenCalledWith('IA respondeu', { provedor: 'Cloudflare', ms: 6000 })
+      expect(vi.getTimerCount()).toBe(0)
     } finally {
-      timeout.mockRestore()
+      log.mockRestore()
     }
+  })
+
+  it.each(['inválida', 'pendente'])('aceita o Gemini válido depois de iniciar a Cloudflare %s', async (estado) => {
+    const opcoes = simular()
+    opcoes.fetch.mockImplementationOnce(() => new Promise((resolver) => {
+      setTimeout(() => resolver(respostaGemini(JSON.stringify(ia))), 7000)
+    })).mockImplementationOnce((_url, init) => estado === 'inválida'
+      ? Promise.resolve(sucesso(semAcentos))
+      : new Promise((_resolver, rejeitar) => init?.signal?.addEventListener('abort', () => rejeitar(init.signal?.reason), { once: true })))
+    const resultado = analisarComIa(entrada, perfil, opcoes)
+    await vi.advanceTimersByTimeAsync(7000)
+    expect(await resultado).toEqual({ ok: true, ia })
+    expect(opcoes.fetch).toHaveBeenCalledTimes(2)
+    expect(opcoes.fetch.mock.calls[1][1]?.signal?.aborted).toBe(estado === 'pendente')
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('cancela os dois pedidos no prazo mesmo com transporte que ignora o sinal', async () => {
+    const opcoes = simular()
+    opcoes.fetch.mockImplementation(() => new Promise(() => {}))
+    const resultado = analisarComIa(entrada, perfil, { ...opcoes, prazoMs: 9000 })
+    await vi.advanceTimersByTimeAsync(9000)
+    expect(await resultado).toEqual({ ok: false, motivo: 'lotado' })
+    expect(opcoes.fetch).toHaveBeenCalledTimes(2)
+    expect(opcoes.fetch.mock.calls.every(([, init]) => init?.signal?.aborted)).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('limita todas as tentativas a 45 s mesmo se a opção pedir mais', async () => {
+    const opcoes = simular()
+    opcoes.fetch.mockImplementation(async () => new Promise(() => {}))
+      .mockImplementationOnce(async () => new Response(null, { status: 503 }))
+    const resultado = analisarComIa(entrada, perfil, { ...opcoes, prazoMs: 60_000, esperar: undefined })
+    await vi.advanceTimersByTimeAsync(44_999)
+    expect(opcoes.fetch).toHaveBeenCalledTimes(4)
+    const ultimoSinal = opcoes.fetch.mock.calls[3][1]?.signal
+    expect(ultimoSinal?.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await resultado).toEqual({ ok: false, motivo: 'lotado' })
+    expect(ultimoSinal?.aborted).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('prioriza a Cloudflare por 3 minutos só para o modelo que falhou', async () => {
+    const opcoes = simular(() => new Response(null, { status: 503 }), sucesso)
+    await analisarComIa(entrada, perfil, opcoes)
+    const outroModelo = simular(() => respostaGemini(JSON.stringify(ia)))
+    await analisarComIa(entrada, perfil, outroModelo)
+    expect(String(outroModelo.fetch.mock.calls[0][0])).toContain('generativelanguage.googleapis.com')
+    const recente = simular(sucesso)
+    await analisarComIa(entrada, perfil, { ...recente, modelo: opcoes.modelo })
+    expect(String(recente.fetch.mock.calls[0][0])).toContain('api.cloudflare.com')
+    await vi.advanceTimersByTimeAsync(180_000)
+    const aposPausa = simular(() => respostaGemini(JSON.stringify(ia)))
+    await analisarComIa(entrada, perfil, { ...aposPausa, modelo: opcoes.modelo })
+    expect(String(aposPausa.fetch.mock.calls[0][0])).toContain('generativelanguage.googleapis.com')
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('tenta o Gemini quando a Cloudflare começa e falha', async () => {
+    const opcoes = simular(() => new Response(null, { status: 503 }), sucesso)
+    await analisarComIa(entrada, perfil, opcoes)
+    const recente = simular(() => new Response(null, { status: 503 }), () => respostaGemini(JSON.stringify(ia)))
+    expect(await analisarComIa(entrada, perfil, { ...recente, modelo: opcoes.modelo })).toEqual({ ok: true, ia })
+    expect(recente.fetch.mock.calls.map(([url]) => new URL(String(url)).hostname)).toEqual([
+      'api.cloudflare.com', 'generativelanguage.googleapis.com',
+    ])
   })
 })
 
