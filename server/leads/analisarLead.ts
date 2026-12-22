@@ -88,10 +88,16 @@ export function alegaFalhaDoSite(valor: unknown) {
 }
 
 // Não aparecer site no nosso mapa não prova que ele não existe. Troca o trecho pelo que é certo: nós não achamos.
-const afirmaSemSite = /(^|[.!?;,:]\s*)[^.!?;,:]*?\bn[ãa]o (?:tem|têm|possui|possuem) (?:um |nenhum )?site(?![\p{L}\p{N}])[^.!?;,:]*/giu
+// Começa em "vi que" ou no início da frase, e nunca leva junto o que a pessoa oferece.
+const afirmaSemSite = new RegExp(
+  String.raw`(?:\b(?:vi|notei|percebi|reparei) que [^.!?;,:\n—]*?|(?<=^|[.!?;,:\n—]\s*|\be )(?!\s)(?:(?!\b(?:faço|fazemos|trabalho|trabalhamos|sou|somos|crio|criamos|ofereço|oferecemos|vendo|vendemos)\b)[^.!?;,:\n—])*?)`
+  + String.raw`\bn[ãa]o (?:tem|têm|possui|possuem) (?:um |nenhum )?site(?![\p{L}\p{N}])(?:(?! e )[^.!?;,:\n—])*`, 'giu')
 
 export function semAfirmarQueNaoTemSite(mensagem: string) {
-  return mensagem.replace(afirmaSemSite, (_trecho, antes: string) => `${antes}${/^$|[.!?]/.test(antes) ? 'Não' : 'não'} achei o site de vocês`)
+  return mensagem.replace(afirmaSemSite, (_trecho, inicio: number) => {
+    const comecaFrase = /(?:^|[.!?\n])\s*$/.test(mensagem.slice(0, inicio))
+    return `${comecaFrase ? 'Não' : 'não'} achei o site de vocês`
+  })
 }
 
 const combinaIncerto = { nivel: 'incerto', motivo: 'Não achei prova suficiente de que combina com a oferta.', prova: '' } as const

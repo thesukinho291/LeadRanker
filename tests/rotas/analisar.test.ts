@@ -252,6 +252,12 @@ describe('POST /leads/:id/analisar', () => {
     ['Oi! Vi que a DS não tem um site na internet para mostrar os serviços.', 'Oi! Não achei o site de vocês.'],
     ['Oi, a DS não tem site cadastrado, quer ver uma ideia?', 'Oi, não achei o site de vocês, quer ver uma ideia?'],
     ['Como vocês não têm site, posso criar um?', 'Não achei o site de vocês, posso criar um?'],
+    ['Sou a Maria, faço sites e vi que vocês não têm site.', 'Sou a Maria, faço sites e não achei o site de vocês.'],
+    ['Faço sites e vocês não têm site.', 'Faço sites e não achei o site de vocês.'],
+    ['Vi que vocês não têm site e trabalho com criação de sites.', 'Não achei o site de vocês e trabalho com criação de sites.'],
+    ['Vi que a Banho e Tosa do Zé ainda não tem site. Quer ver?', 'Não achei o site de vocês. Quer ver?'],
+    ['A Padaria e Confeitaria Real não tem site.', 'Não achei o site de vocês.'],
+    ['Oi, tudo bem\nVi que vocês não têm site\nPosso mandar uma ideia?', 'Oi, tudo bem\nNão achei o site de vocês\nPosso mandar uma ideia?'],
     ['Não achei o site de vocês.', 'Não achei o site de vocês.'],
     ['Vi que não tem sites parecidos.', 'Vi que não tem sites parecidos.'],
   ])('%s não afirma o que o mapa não prova', (dita, esperada) => {
