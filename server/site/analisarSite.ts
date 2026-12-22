@@ -1,10 +1,11 @@
 // Análise rápida do site da empresa. Port de src/site_analyzer.py (tag v1-desktop),
 // mais a extração de telefones e do texto que vai para a IA.
 import { parse } from 'node-html-parser'
-import { buscarSeguro, UrlRecusada, type Dependencias } from '../rede/buscarSeguro.js'
+import { buscarSeguro, DominioInexistente, UrlRecusada, type Dependencias } from '../rede/buscarSeguro.js'
 import { normalizarTelefone } from '../qualidade/telefone.js'
 
 export type AnaliseSite = {
+  situacao?: 'respondeu' | 'problema' | 'incerto'
   siteBasico: boolean
   statusCode: number
   tempoResposta: number
@@ -22,12 +23,13 @@ export type AnaliseSite = {
 const LIMITE_TEXTO = 4000
 const TELEFONE_NO_TEXTO = /(?:\+?55[\s.-]?)?\(?0?\d{2}\)?[\s.-]?9?\d{4}[\s.-]?\d{4}/g
 
-function vazia(url: string): AnaliseSite {
+function vazia(): AnaliseSite {
   return {
+    situacao: 'incerto',
     siteBasico: false,
     statusCode: 0,
     tempoResposta: 0,
-    https: url.startsWith('https://'),
+    https: false,
     titulo: '',
     temFormulario: false,
     temWhatsapp: false,
@@ -50,21 +52,51 @@ function numeroDoWhatsapp(href: string) {
 
 export async function analisarSite(site: string, deps?: Dependencias): Promise<AnaliseSite> {
   const url = comEsquema(site)
-  const r = vazia(url)
-  if (!r.https) r.motivos.push('Site não usa HTTPS.')
+  const r = vazia()
+  const fim = performance.now() + 8000
+  const buscar = (endereco: string, timeoutMs: number) => buscarSeguro(endereco, {
+    timeoutMs, maxBytes: 1024 * 1024, maxRedirects: 3, distinguirDns: true,
+    cabecalhos: { 'User-Agent': 'LeadRanker' },
+  }, deps)
 
   let resposta
+  let dominio: string | undefined
   try {
-    resposta = await buscarSeguro(url, { timeoutMs: 8000, maxBytes: 1024 * 1024, maxRedirects: 3 }, deps)
+    resposta = await buscar(url, 6000)
   } catch (erro) {
+    if (erro instanceof DominioInexistente) dominio = erro.host
+    else if (erro instanceof UrlRecusada) return r
+  }
+
+  const verificavel = (status: number) => (status >= 200 && status < 300) || status === 404 || status === 410
+  const restante = Math.min(2000, Math.floor(fim - performance.now()))
+  if ((!resposta || !verificavel(resposta.status)) && restante > 0) {
+    try {
+      resposta = await buscar(dominio ? url : url.replace(/^http:/i, 'https:'), restante)
+    } catch (erro) {
+      if (erro instanceof DominioInexistente && erro.host === dominio) {
+        r.situacao = 'problema'
+        r.siteBasico = true
+        r.motivos.push(`O DNS informou duas vezes que o domínio ${dominio} não existe.`)
+        return r
+      }
+    }
+  }
+
+  if (!resposta) return r
+  r.statusCode = resposta.status
+  r.tempoResposta = Math.round(resposta.duracaoMs / 10) / 100
+  if (!verificavel(resposta.status)) return r
+  if (resposta.status === 404 || resposta.status === 410) {
+    r.situacao = 'problema'
     r.siteBasico = true
-    r.motivos.push(erro instanceof UrlRecusada ? 'O endereço do site não é permitido.' : 'Site não respondeu durante a análise.')
+    r.motivos.push(`Site retornou erro HTTP ${resposta.status}.`)
     return r
   }
 
-  r.statusCode = resposta.status
-  r.tempoResposta = Math.round(resposta.duracaoMs / 10) / 100
+  r.situacao = 'respondeu'
   r.https = resposta.urlFinal.startsWith('https://')
+  if (!r.https) r.motivos.push('Site não usa HTTPS.')
 
   const tipo = resposta.cabecalhos.get('content-type') ?? ''
   if (tipo && !/html|xml|text\/plain/i.test(tipo)) {
@@ -73,10 +105,9 @@ export async function analisarSite(site: string, deps?: Dependencias): Promise<A
     return r
   }
 
-  if (resposta.status >= 400) r.motivos.push(`Site retornou erro HTTP ${resposta.status}.`)
   if (r.tempoResposta > 3) r.motivos.push(`Site demorou ${r.tempoResposta}s para responder.`)
 
-  const doc = parse(resposta.corpo)
+  const doc = parse(resposta.corpo.replace(/^\s*<!doctype\s+html\b[^>]*>/i, ''))
   doc.querySelectorAll('script, style, noscript').forEach((n) => n.remove())
   const titulo = doc.querySelector('title')?.text.trim() ?? ''
   const texto = doc.text.replace(/\s+/g, ' ').trim()
@@ -96,7 +127,7 @@ export async function analisarSite(site: string, deps?: Dependencias): Promise<A
   if (texto.length < 500) r.motivos.push('Site tem pouco conteúdo textual.')
   if (!r.temFormulario && !r.temWhatsapp) r.motivos.push('Não encontrei formulário ou WhatsApp visível no site.')
 
-  const fortes = [resposta.status >= 400, r.tempoResposta > 3, !r.https]
+  const fortes = [r.tempoResposta > 3, !r.https]
   const conteudo = [!titulo, texto.length < 500, !r.temFormulario && !r.temWhatsapp]
   r.siteBasico = fortes.some(Boolean) || conteudo.filter(Boolean).length >= 2
   r.motivos = r.motivos.slice(0, 6)

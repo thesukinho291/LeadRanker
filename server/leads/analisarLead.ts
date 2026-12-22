@@ -2,7 +2,7 @@
 // Se a IA falhar, o lead ganha a mensagem padrão e a resposta avisa o motivo.
 import { analisarComIa as analisarComIaPadrao, type EntradaIa, type RespostaIa } from '../ia/gemini.js'
 import type { Perfil } from '../ia/instrucao.js'
-import { lerConclusoesIa } from '../ia/validar.js'
+import { lerConclusoesIa, type ResultadoIa } from '../ia/validar.js'
 import { daConta } from '../db/daConta.js'
 import { buscarTavily } from '../busca/tavily.js'
 import { usarLimiteBuscaExterna, verificarLimite, type PeriodoLimite } from '../limites.js'
@@ -17,7 +17,7 @@ export type DepsAnalise = {
   verificarLimite: (ownerId: string, agora: Date) => Promise<PeriodoLimite | null>
   analisarSite: (site: string) => Promise<AnaliseSite>
   buscar: (entrada: Parameters<typeof buscarTavily>[0], agora: Date) => ReturnType<typeof buscarTavily>
-  analisarComIa: (entrada: EntradaIa, perfil: Perfil) => Promise<RespostaIa>
+  analisarComIa: (entrada: EntradaIa & { siteIncerto?: boolean }, perfil: Perfil) => Promise<RespostaIa>
   agora: () => Date
 }
 
@@ -56,15 +56,50 @@ const AVISO_IA = {
 
 const texto = (v: unknown) => (typeof v === 'string' ? v : '')
 
+function siteRespondeu(site: AnaliseSite | null) {
+  return site !== null && site.situacao !== 'incerto' && site.statusCode >= 200 && site.statusCode < 300
+}
+
+function problemaDoSite(site: AnaliseSite | null) {
+  if (site?.situacao === 'incerto') return ''
+  if (site?.statusCode === 404 || site?.statusCode === 410) return `Site retornou erro HTTP ${site.statusCode}.`
+  return site?.situacao === 'problema' ? site.motivos[0] ?? '' : ''
+}
+
+function alegaFalhaDoSite(valor: unknown) {
+  const frase = texto(valor).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+  const site = /\b(?:site|pagina|link|dominio|endereco (?:web|eletronico)|url|homepage)\b/
+  const foraDoAr = /\b(?:fora do ar|off-?line|indisponivel|inacessivel|inexistente|inativo|com erro|quebrad[oa]|nao encontrad[oa])\b/
+  const falha = /\bnao (?:(?:esta|estava|anda) )?(?:abr[ei]\w*|carreg\w*|respond\w*|funcion\w*|exist\w*|(?:esta|estava) (?:no ar|acessivel|disponivel)|foi encontrad[oa])\b/
+  const tentativa = /\b(?:nao (?:consegui\w*|deu (?:para|pra)|foi possivel|obtive)|sem sucesso ao|dificuldade (?:em|para|ao)|(?:falha|erro|problemas?) (?:ao|para|de))\b[^.!?]{0,45}\b(?:abrir|acessar|carregar|visualizar|resposta|conexao)\b/
+  const erroHttp = /\b(?:erro|http|retornou|respondeu)\s+(?:http\s+)?[45]\d\d\b/
+  return site.test(frase) && [foraDoAr, falha, tentativa, erroHttp].some((padrao) => padrao.test(frase))
+}
+
+const combinaIncerto = { nivel: 'incerto', motivo: 'Não achei prova suficiente de que combina com a oferta.', prova: '' } as const
+
+function conferirIa<T extends Partial<ResultadoIa>>(ia: T, mensagem: string): T {
+  const resumo = alegaFalhaDoSite(ia.resumo)
+  const atividade = [ia.motivo_ativa, ia.prova_ativa].some(alegaFalhaDoSite)
+  if (!resumo && !atividade && ![ia.mensagem, ia.combina?.motivo, ia.combina?.prova].some(alegaFalhaDoSite)) return ia
+  return {
+    ...ia, mensagem, combina: combinaIncerto,
+    ...(resumo ? { resumo: '' } : {}),
+    ...(atividade ? { parece_ativa: 'incerto', motivo_ativa: '', prova_ativa: '' } : {}),
+  }
+}
+
 export function notaDoLead(lead: Lead, site: AnaliseSite | null, confianca: Confianca, agora: Date) {
-  const ia = lerConclusoesIa(lead.ia)
+  const anterior = lead.ia as Partial<ResultadoIa> | null
+  const ia = lerConclusoesIa(anterior && texto(lead.site).trim() && !siteRespondeu(site) && !problemaDoSite(site)
+    ? conferirIa(anterior, '') : anterior)
   const iaFalhou = (lead.ia as { analise_falhou?: boolean } | null)?.analise_falhou === true
   return calcularNota({
     telefone: texto(lead.telefone),
     whatsapp: texto(lead.whatsapp),
     instagram: texto(lead.instagram),
     email: texto(lead.email),
-    site,
+    site: siteRespondeu(site) ? site : null,
     rede: Boolean(lead.rede),
     motivoRede: texto(lead.motivo_rede),
     camposPreenchidosOsm: Number(lead.campos_preenchidos_osm ?? 0),
@@ -78,18 +113,19 @@ export function notaDoLead(lead: Lead, site: AnaliseSite | null, confianca: Conf
 
 // Frases que a IA pode copiar como prova. Não ter site também é um fato, e muda o que dá para oferecer.
 export function fatosDoLead(lead: Lead, site: AnaliseSite | null): string[] {
-  const abre = site !== null && site.statusCode >= 200 && site.statusCode < 300
+  const abre = siteRespondeu(site)
+  const problema = problemaDoSite(site)
   return [
     `O tipo de negócio desta empresa é ${texto(lead.nicho) || 'desconhecido'}.`,
-    !texto(lead.site).trim() ? 'Não tem site cadastrado.' : abre ? 'O site cadastrado está no ar.' : 'O site cadastrado não abriu.',
-    ...(abre && !site.temWhatsapp ? ['O site não tem botão de WhatsApp.'] : []),
-    ...(abre && !site.temFormulario ? ['O site não tem formulário de contato.'] : []),
+    ...(!texto(lead.site).trim() ? ['Não tem site cadastrado.'] : abre ? ['O site cadastrado está no ar.'] : problema ? [problema] : []),
+    ...(abre && !site?.temWhatsapp ? ['O site não tem botão de WhatsApp.'] : []),
+    ...(abre && !site?.temFormulario ? ['O site não tem formulário de contato.'] : []),
     texto(lead.instagram).trim() ? 'Tem Instagram cadastrado.' : 'Não tem Instagram cadastrado.',
   ]
 }
 
 export async function analisarLead(lead: Lead, perfil: Perfil, deps: DepsAnalise): Promise<{ valores: Lead; avisoIa?: string }> {
-  const site = texto(lead.site)
+  const site = texto(lead.site).trim()
   const editados = Array.isArray(lead.editados) ? (lead.editados as string[]) : []
   const falta = (campo: string) => !texto(lead[campo]).trim() && !editados.includes(campo)
   const precisaBuscar = (falta('telefone') && !texto(lead.whatsapp).trim()) || falta('site') || falta('instagram')
@@ -100,9 +136,12 @@ export async function analisarLead(lead: Lead, perfil: Perfil, deps: DepsAnalise
       ? deps.buscar({ nome: texto(lead.nome), nicho: texto(lead.nicho), cidade: texto(lead.cidade), editados }, agora).catch(() => buscaVazia)
       : buscaVazia,
   ])
+  const siteVerificado = siteRespondeu(analise) ? analise : null
+  const problema = problemaDoSite(analise)
+  const siteIncerto = Boolean(site && !siteVerificado && !problema)
 
   // Se a pessoa corrigiu ou apagou o WhatsApp, vale o que ela deixou.
-  const doSite = editados.includes('whatsapp') ? null : (analise?.whatsappSite ?? null)
+  const doSite = editados.includes('whatsapp') ? null : siteVerificado?.whatsappSite ?? null
   const whatsappAnterior = texto(lead.whatsapp)
   const siteAnterior = lead.site_analise as AnaliseSite | null
   const whatsapp = !editados.includes('whatsapp') && whatsappAnterior === siteAnterior?.whatsappSite
@@ -112,7 +151,7 @@ export async function analisarLead(lead: Lead, perfil: Perfil, deps: DepsAnalise
   const confianca = avaliarConfianca(
     {
       telefoneMapa: texto(lead.telefone) || null,
-      telefonesSite: analise?.telefonesSite ?? [],
+      telefonesSite: siteVerificado?.telefonesSite ?? [],
       whatsapp,
       whatsappSite: whatsapp === doSite ? doSite : null,
       editadoEm: (lead.osm_editado_em as string | null) ?? null,
@@ -130,10 +169,16 @@ export async function analisarLead(lead: Lead, perfil: Perfil, deps: DepsAnalise
     telefone: lead.telefone, whatsapp, site, instagram: lead.instagram,
   }
   const resposta = await deps.analisarComIa({
-    lead: dadosPublicos, fatos: fatosDoLead(lead, analise), textoSite: analise?.textoLimpo ?? '', textoBusca: busca.textoParaIa.slice(0, 5_000),
+    lead: dadosPublicos, fatos: fatosDoLead(lead, analise), siteIncerto,
+    textoSite: siteVerificado?.textoLimpo ?? '', textoBusca: busca.textoParaIa.slice(0, 5_000),
   }, perfil)
+  const mensagem = mensagemPadrao({
+    nicho: texto(lead.nicho), cidade: texto(lead.cidade), site, instagram: texto(lead.instagram), siteIncerto,
+    siteBasico: analise?.siteBasico ?? false, siteMotivos: problema ? [problema] : analise?.motivos ?? [],
+  })
   const iaAnterior = lead.ia && typeof lead.ia === 'object' ? lead.ia : null
-  const ia = resposta.ok ? resposta.ia : iaAnterior && { ...iaAnterior, analise_falhou: true }
+  const resultado = resposta.ok ? resposta.ia : iaAnterior && { ...iaAnterior as Partial<ResultadoIa>, analise_falhou: true }
+  const ia = siteIncerto && resultado ? conferirIa(resultado, mensagem) : resultado
   const nota = notaDoLead({ ...lead, whatsapp, ia }, analise, confianca, agora)
 
   const base: Lead = {
@@ -149,14 +194,13 @@ export async function analisarLead(lead: Lead, perfil: Perfil, deps: DepsAnalise
     atualizado_em: agora.toISOString(),
   }
 
-  if (resposta.ok) return { valores: { ...base, mensagem: resposta.ia.mensagem } }
+  if (resposta.ok) return { valores: { ...base, mensagem: ia?.mensagem ?? mensagem } }
 
   // A pessoa pode ter escrito essa mensagem: uma falha da IA não pode apagá-la.
-  if (texto(lead.mensagem).trim()) return { valores: base, avisoIa: `${AVISO_IA[resposta.motivo]} Mantive a mensagem que já estava.` }
+  const mensagemAnterior = texto(lead.mensagem).trim()
+  const iaAnteriorCorrigida = siteIncerto && mensagemAnterior === texto((iaAnterior as Partial<ResultadoIa> | null)?.mensagem).trim()
+    && alegaFalhaDoSite(mensagemAnterior)
+  if (mensagemAnterior && !iaAnteriorCorrigida) return { valores: base, avisoIa: `${AVISO_IA[resposta.motivo]} Mantive a mensagem que já estava.` }
 
-  const mensagem = mensagemPadrao({
-    nicho: texto(lead.nicho), cidade: texto(lead.cidade), site, instagram: texto(lead.instagram),
-    siteBasico: analise?.siteBasico ?? false, siteMotivos: analise?.motivos ?? [],
-  })
   return { valores: { ...base, mensagem }, avisoIa: `${AVISO_IA[resposta.motivo]} Usei a mensagem padrão.` }
 }

@@ -1,12 +1,17 @@
 // Busca uma URL de fora (site de empresa ou webhook) com proteções:
 // só http/https, nenhum endereço interno (checado de novo a cada redirecionamento),
 // tempo máximo e tamanho máximo de resposta.
-import { lookup } from 'node:dns/promises'
+import { lookup, resolve4 } from 'node:dns/promises'
 import { isIP } from 'node:net'
 import { enderecoBloqueado } from './enderecoBloqueado.js'
 
 export class UrlRecusada extends Error {}
 export class TempoEsgotado extends Error {}
+export class DominioInexistente extends UrlRecusada {
+  constructor(readonly host: string) {
+    super('Endereço não encontrado')
+  }
+}
 
 export type OpcoesBusca = {
   metodo?: 'GET' | 'POST'
@@ -16,6 +21,7 @@ export type OpcoesBusca = {
   maxBytes: number
   maxRedirects: number
   exigirHttps?: boolean
+  distinguirDns?: boolean
 }
 
 export type RespostaSegura = {
@@ -37,7 +43,26 @@ const padrao: Dependencias = {
   fetch: (...args) => fetch(...args),
 }
 
-async function conferirUrl(bruta: string, exigirHttps: boolean, resolver: Dependencias['resolver']) {
+function naoEncontrado(erro: unknown) {
+  return (erro as NodeJS.ErrnoException | null)?.code === 'ENOTFOUND'
+}
+
+async function resolverNoPrazo(host: string, resolver: Dependencias['resolver'], sinal: AbortSignal) {
+  const abortar = () => new TempoEsgotado('Tempo esgotado')
+  if (sinal.aborted) throw abortar()
+  let cancelar!: () => void
+  const prazo = new Promise<never>((_, rejeitar) => {
+    cancelar = () => rejeitar(abortar())
+    sinal.addEventListener('abort', cancelar, { once: true })
+  })
+  try {
+    return await Promise.race([resolver(host), prazo])
+  } finally {
+    sinal.removeEventListener('abort', cancelar)
+  }
+}
+
+async function conferirUrl(bruta: string, o: OpcoesBusca, deps: Dependencias, sinal: AbortSignal) {
   let url: URL
   try {
     url = new URL(bruta)
@@ -45,12 +70,24 @@ async function conferirUrl(bruta: string, exigirHttps: boolean, resolver: Depend
     throw new UrlRecusada('URL inválida')
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new UrlRecusada('Só http e https')
-  if (exigirHttps && url.protocol !== 'https:') throw new UrlRecusada('Precisa ser https')
+  if (o.exigirHttps && url.protocol !== 'https:') throw new UrlRecusada('Precisa ser https')
   const host = url.hostname.replace(/^\[|\]$/g, '')
   let ips: string[]
   try {
-    ips = isIP(host) ? [host] : await resolver(host)
-  } catch {
+    ips = isIP(host) ? [host] : await resolverNoPrazo(host, deps.resolver, sinal)
+  } catch (erro) {
+    if (erro instanceof TempoEsgotado) throw erro
+    if (o.distinguirDns && naoEncontrado(erro)) {
+      // lookup usa o sistema operacional. Confirme ENOTFOUND com uma consulta DNS.
+      if (deps !== padrao) throw new DominioInexistente(host)
+      try {
+        await resolverNoPrazo(host, resolve4, sinal)
+      } catch (dns) {
+        if (dns instanceof TempoEsgotado) throw dns
+        if (naoEncontrado(dns)) throw new DominioInexistente(host)
+      }
+    }
+    if (o.distinguirDns) throw erro
     throw new UrlRecusada('Endereço não encontrado')
   }
   if (ips.length === 0 || ips.some(enderecoBloqueado)) throw new UrlRecusada('Endereço interno')
@@ -110,7 +147,8 @@ export async function buscarSeguro(bruta: string, o: OpcoesBusca, deps: Dependen
   try {
     let atual = bruta
     for (let saltos = 0; ; saltos++) {
-      const url = await conferirUrl(atual, Boolean(o.exigirHttps), deps.resolver)
+      const url = await conferirUrl(atual, o, deps, controle.signal)
+      if (controle.signal.aborted) throw new TempoEsgotado('Tempo esgotado')
       let resposta: Response
       try {
         resposta = await deps.fetch(url.toString(), {

@@ -120,6 +120,55 @@ describe('POST /leads/:id/analisar', () => {
     expect(atualizacoes[0].nota_partes).toMatchObject({ combina: 30, provisoria: false })
   })
 
+  it.each([
+    ['Tentei abrir o site mas ele não carregou.', 'Pode usar um catálogo.'],
+    ['Oi, aqui é o Mario.', 'A página está fora do ar.'],
+    ['O endereço do seu site parece indisponível.', 'Pode usar um catálogo.'],
+    ['Não consegui acessar a página de vocês.', 'Pode usar um catálogo.'],
+  ])('não salva alegações sobre falha do site (%s / %s)', async (mensagem, motivo) => {
+    const analisarComIa = vi.fn<DepsAnalise['analisarComIa']>(async () => ({
+      ok: true, ia: {
+        resumo: 'Padaria de bairro.', parece_ativa: 'incerto', motivo_ativa: '', prova_ativa: '',
+        combina: { nivel: 'alta', motivo, prova: 'Padaria Exemplo' }, mensagem,
+        telefone_normalizado: null, instagram_normalizado: null,
+      },
+    }))
+    const { app } = montar({ analisarComIa, analisarSite: async () => ({
+      ...analiseSite, statusCode: 0, siteBasico: true, motivos: ['Site não usa HTTPS.'],
+    }) })
+    const { lead } = await (await analisar(app)).json()
+    const entrada = analisarComIa.mock.calls[0][0]
+    expect(entrada).toMatchObject({ siteIncerto: true, textoSite: '' })
+    expect(entrada.fatos?.join(' ')).not.toMatch(/site/i)
+    expect(JSON.stringify(entrada.lead)).not.toContain('siteIncerto')
+    expect(lead.ia.combina).toMatchObject({ nivel: 'incerto', prova: '' })
+    expect(lead.nota_partes).toMatchObject({ combina: 12, provisoria: true })
+    expect(lead.motivos.join(' ')).not.toMatch(/site/i)
+    expect(lead.mensagem).toBe(mensagemPadrao({
+      nicho: 'padaria', cidade: 'Sorocaba', site: leadBase.site as string, instagram: '', siteBasico: false, siteMotivos: [],
+    }))
+    expect(lead.ia.mensagem).toBe(lead.mensagem)
+  })
+
+  it('mantém a mensagem padrão sem alegar falha quando a IA não responde', async () => {
+    const { app } = montar({
+      analisarSite: async () => ({ ...analiseSite, statusCode: 429, siteBasico: true, motivos: ['Site não usa HTTPS.'] }),
+      analisarComIa: async () => ({ ok: false, motivo: 'erro' }),
+    })
+    const { lead } = await (await analisar(app)).json()
+    expect(lead.mensagem).not.toMatch(/site|https/i)
+    expect(lead.motivos.join(' ')).not.toMatch(/site/i)
+  })
+
+  it.each([404, 410])('envia somente o erro observado como fato sobre o site (HTTP %i)', async (statusCode) => {
+    const analisarComIa = vi.fn<DepsAnalise['analisarComIa']>(async () => ({ ok: false, motivo: 'erro' }))
+    const { app } = montar({ analisarComIa, analisarSite: async () => ({ ...analiseSite, statusCode }) })
+    await analisar(app)
+    expect(analisarComIa.mock.calls[0][0]).toMatchObject({ siteIncerto: false, textoSite: '' })
+    expect(analisarComIa.mock.calls[0][0].fatos?.filter(fato => /site/i.test(fato)))
+      .toEqual([`Site retornou erro HTTP ${statusCode}.`])
+  })
+
   it('com a IA no limite, usa a mensagem padrão e avisa', async () => {
     const { app } = montar({ analisarComIa: async () => ({ ok: false, motivo: 'limite' }) })
     const r = await analisar(app)

@@ -5,6 +5,7 @@ export type DadosMensagem = {
   cidade: string
   site: string
   instagram: string
+  siteIncerto?: boolean
   siteBasico: boolean
   siteMotivos: string[]
 }
@@ -18,11 +19,11 @@ function contexto(l: DadosMensagem) {
 function oportunidade(l: DadosMensagem) {
   if (!l.site && !l.instagram) return 'criar uma presença digital mais forte para captar clientes locais'
   if (!l.site) return 'ter uma página simples e profissional para facilitar o contato dos clientes'
-  if (l.siteBasico && l.siteMotivos[0]) {
+  if (!l.siteIncerto && l.siteBasico && l.siteMotivos[0]) {
     const motivo = l.siteMotivos[0].toLowerCase().replace(/\.+$/, '')
     return `melhorar o site atual, principalmente porque ${motivo}`
   }
-  if (l.siteBasico) return 'melhorar o site atual e deixar a presença digital mais clara'
+  if (!l.siteIncerto && l.siteBasico) return 'melhorar o site atual e deixar a presença digital mais clara'
   if (!l.instagram) return 'fortalecer a presença digital e melhorar os canais de contato'
   return 'melhorar a captação de clientes pela presença digital'
 }
