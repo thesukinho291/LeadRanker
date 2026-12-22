@@ -11,6 +11,13 @@ describe('perdeuAcentos', () => {
     expect(perdeuAcentos(texto)).toBe(true)
   })
 
+  it('não confunde o nome da empresa, que pode vir sem acento no cadastro', () => {
+    const mensagem = 'Oi! Vi a Auto Mecanica Ja Otima no mapa.'
+    expect(perdeuAcentos(mensagem)).toBe(true)
+    expect(perdeuAcentos(mensagem, 'AUTO MECANICA JA OTIMA')).toBe(false)
+    expect(perdeuAcentos(mensagem + ' Faco sites.', 'AUTO MECANICA JA OTIMA')).toBe(true)
+  })
+
   it.each([
     '', 'Oi, tudo bem?', 'Posso falar sobre o seu site?',
     'Eu catalogo produtos.', 'Secretaria, secretaria!',

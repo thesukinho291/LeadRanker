@@ -41,6 +41,9 @@ describe('conferirRegiao', () => {
     'Sou de Sorocaba. Vi vocês em Paracatu.',
     'Aqui é a Ana. Vi vocês em Paracatu. Posso mandar uma ideia por aqui?',
     'Encontrei vocês no mapa na região de Paracatu.',
+    'Oi, aqui da PachBann, faço sites.',
+    'Vi aqui no seu site que vocês trocam óleo.',
+    'Achei vocês aqui no Google.',
   ])('mantém uma frase verdadeira ou sem alegação de proximidade: %j', (mensagem) => {
     expect(conferirRegiao(mensagem, 'Paracatu', 'Sorocaba, SP')).toBe(mensagem)
   })
@@ -54,6 +57,9 @@ describe('conferirRegiao', () => {
     'Faço sites aqui em Sorocaba, MG.',
     'Somos daqui e fazemos sites.',
     'Trabalho nesta região.',
+    'Trabalho aqui no centro.',
+    'Somos aqui da nossa cidade.',
+    'Atendo aqui na Vila Nova.',
     'Faço sites aqui em Paracatu, MG para vocês.',
     'Desenvolvo sites aqui na região e ofereço suporte presencial.',
   ])('recusa a frase quando tirar um trecho pode mudar o sentido: %j', (mensagem) => {

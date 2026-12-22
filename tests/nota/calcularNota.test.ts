@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { arredondarComoPython } from '../../server/nota/arredondar'
-import { calcularNota, type DadosParaNota } from '../../server/nota/calcularNota'
+import { calcularNota, ofertaDigital, type DadosParaNota } from '../../server/nota/calcularNota'
 import { mensagemPadrao } from '../../server/nota/mensagemPadrao'
 
 const A: DadosParaNota = {
@@ -58,7 +58,7 @@ describe('calcularNota', () => {
     expect(whatsapp.partes.falar).toBe(30)
   })
 
-  it.each(['Sites', 'SÍTIO', 'Website', 'página', 'loja virtual', 'software', 'sistema', 'aplicativo', 'marketing digital'])(
+  it.each(['Sites', 'Website', 'página', 'loja virtual', 'software', 'sistema', 'aplicativo', 'marketing digital'])(
     'prioriza quem não tem site cadastrado para a oferta %s', (oferta) => {
       const semSite = calcularNota({ ...A, oferta, siteCadastrado: ' ' })
       const comSite = calcularNota({ ...A, oferta, siteCadastrado: 'loja.exemplo' })
@@ -143,14 +143,29 @@ describe('calcularNota', () => {
 })
 
 describe('mensagemPadrao', () => {
-  it('sem site e sem Instagram fala de presença digital', () => {
-    const m = mensagemPadrao({ nicho: 'Padaria', cidade: 'Sorocaba', site: '', instagram: '', siteBasico: false, siteMotivos: [] })
-    expect(m).toContain('criar uma presença digital mais forte')
-    expect(m).toContain('sobre empresas de padaria em Sorocaba')
+  const perfil = { nome: 'Ana', empresa: 'Conta Certa', oferta: 'Contabilidade para pequenos negócios.' }
+
+  it('diz quem escreve, o que oferece e onde achou a empresa', () => {
+    expect(mensagemPadrao({ nome: 'Padaria Exemplo', site: '', perfil })).toBe(
+      'Oi, tudo bem? Meu nome é Ana, da Conta Certa, e trabalho com contabilidade para pequenos negócios. ' +
+      'Encontrei Padaria Exemplo no mapa. Posso te mostrar como funciona?',
+    )
   })
 
-  it('site básico com motivo cita o motivo', () => {
-    const m = mensagemPadrao({ nicho: '', cidade: '', site: 'http://x.com', instagram: '@x', siteBasico: true, siteMotivos: ['Site não usa HTTPS.'] })
-    expect(m).toContain('melhorar o site atual, principalmente porque site não usa https')
+  it('só fala da falta de site para quem vende site, e só quando não há site cadastrado', () => {
+    const site = { ...perfil, empresa: '', oferta: 'sites e software' }
+    expect(mensagemPadrao({ nome: 'Padaria Exemplo', site: '', perfil: site })).toContain('no mapa, mas lá não aparece um site.')
+    expect(mensagemPadrao({ nome: 'Padaria Exemplo', site: 'https://x.com', perfil: site })).not.toMatch(/aparece/)
+    expect(mensagemPadrao({ nome: '', site: 'https://x.com', perfil: { ...site, oferta: 'TI para lojas' } }))
+      .toBe('Oi, tudo bem? Meu nome é Ana, e trabalho com TI para lojas. Encontrei vocês no mapa. Posso te mostrar como funciona?')
+  })
+})
+
+describe('ofertaDigital', () => {
+  it.each(['sites e software', 'Criação de sites', 'aplicativo', 'Loja virtual', 'sistemas de gestão', 'páginas de venda'])('%s é digital', (o) => {
+    expect(ofertaDigital(o)).toBe(true)
+  })
+  it.each(['', 'sistemas de energia solar', 'manutenção de sítios', 'contabilidade', 'sistema de segurança', 'marmitas'])('%j não é', (o) => {
+    expect(ofertaDigital(o)).toBe(false)
   })
 })

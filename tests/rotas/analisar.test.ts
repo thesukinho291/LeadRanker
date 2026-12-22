@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
 import { criarAutenticar } from '../../server/auth/autenticar'
 import { criarRotasLeads } from '../../server/rotas/leads'
-import type { DepsAnalise } from '../../server/leads/analisarLead'
+import { alegaFalhaDoSite, type DepsAnalise } from '../../server/leads/analisarLead'
 import type { Lead, RepositorioLeads } from '../../server/leads/repositorio'
 import type { Perfil } from '../../server/ia/instrucao'
 import { mensagemPadrao } from '../../server/nota/mensagemPadrao'
@@ -20,6 +20,8 @@ const leadBase: Lead = {
 }
 
 const perfilCompleto: Perfil = { nome: 'Mario', empresa: 'PachBann', oferta: 'sites', cidade: 'Sorocaba', exemplosTexto: '' }
+
+const padrao = mensagemPadrao({ nome: 'Padaria Exemplo', site: 'https://padaria.exemplo', perfil: perfilCompleto })
 
 const analiseSite = {
   siteBasico: true, statusCode: 200, tempoResposta: 300, https: true, titulo: 'Padaria', temFormulario: false,
@@ -144,9 +146,7 @@ describe('POST /leads/:id/analisar', () => {
     expect(lead.ia.combina).toMatchObject({ nivel: 'incerto', prova: '' })
     expect(lead.nota_partes).toMatchObject({ combina: 12, provisoria: true })
     expect(lead.motivos.join(' ')).not.toMatch(/site/i)
-    expect(lead.mensagem).toBe(mensagemPadrao({
-      nicho: 'padaria', cidade: 'Sorocaba', site: leadBase.site as string, instagram: '', siteBasico: false, siteMotivos: [],
-    }))
+    expect(lead.mensagem).toBe(padrao)
     expect(lead.ia.mensagem).toBe(lead.mensagem)
   })
 
@@ -156,8 +156,8 @@ describe('POST /leads/:id/analisar', () => {
       analisarComIa: async () => ({ ok: false, motivo: 'erro' }),
     })
     const { lead } = await (await analisar(app)).json()
-    expect(lead.mensagem).not.toMatch(/site|https/i)
-    expect(lead.motivos.join(' ')).not.toMatch(/site/i)
+    expect(lead.mensagem).toBe(padrao)
+    expect(lead.motivos.join(' ')).not.toMatch(/abr|carreg|fora do ar|https/i)
   })
 
   it.each([404, 410])('envia somente o erro observado como fato sobre o site (HTTP %i)', async (statusCode) => {
@@ -175,7 +175,7 @@ describe('POST /leads/:id/analisar', () => {
     expect(r.status).toBe(200)
     const corpo = await r.json()
     expect(corpo.lead.mensagem).toBe(
-      mensagemPadrao({ nicho: 'padaria', cidade: 'Sorocaba', site: 'https://padaria.exemplo', instagram: '', siteBasico: true, siteMotivos: ['Não tem formulário de contato.'] }),
+      padrao,
     )
     expect(corpo.lead.nota_partes.provisoria).toBe(true)
     expect(corpo.avisoIa).toBe('Não consegui usar a IA agora (limite do plano grátis). Usei a mensagem padrão.')
@@ -220,6 +220,50 @@ describe('POST /leads/:id/analisar', () => {
     const lead = (await (await analisar(m.app)).json()).lead
     expect(lead.whatsapp).toBeNull()
     expect(lead.confianca.whatsapp).toBeNull()
+  })
+
+  it('WhatsApp achado no site continua valendo quando o site não responde na análise seguinte', async () => {
+    const antes = { whatsapp: '+5515998765432', site_analise: { ...analiseSite, whatsappSite: '+5515998765432' } }
+    const fora = async () => ({ ...analiseSite, statusCode: 0, situacao: 'incerto' as const, whatsappSite: null })
+    const { lead } = await (await analisar(montar({ analisarSite: fora }, antes).app)).json()
+    expect(lead.whatsapp).toBe('+5515998765432')
+    expect(lead.site_analise.whatsappSite).toBe('+5515998765432')
+    // Se o site respondeu e o link sumiu, o número antigo sai.
+    const semLink = await (await analisar(montar({}, antes).app)).json()
+    expect(semLink.lead.whatsapp).toBeNull()
+  })
+
+  it('mensagem que finge ser da cidade perde o trecho falso, ou vira a padrão', async () => {
+    const comMensagem = (mensagem: string) => montar({
+      lerPerfil: async () => ({ ...perfilCompleto, cidade: 'Paracatu' }),
+      analisarComIa: async () => ({ ok: true, ia: {
+        resumo: '', parece_ativa: 'incerto', motivo_ativa: '', prova_ativa: '', combina: { nivel: 'incerto', motivo: '', prova: '' },
+        mensagem, telefone_normalizado: null, instagram_normalizado: null,
+      } }),
+    }).app
+    const { lead } = await (await analisar(comMensagem('Oi! Faço sites aqui na região. Quer ver?'))).json()
+    expect(lead.mensagem).toBe('Oi! Faço sites. Quer ver?')
+    expect(lead.ia.mensagem).toBe(lead.mensagem)
+    expect((await (await analisar(comMensagem('Oi, sou seu vizinho!'))).json()).lead.mensagem).toBe(padrao)
+  })
+
+  it('troca a mensagem padrão antiga, que podia falar mal do site sem certeza', async () => {
+    const antiga = 'Boa tarde, tudo bem? Estava pesquisando sobre empresas de padaria em Sorocaba e percebi uma oportunidade de melhorar o site atual, principalmente porque o site não abriu.'
+    const m = montar({ analisarComIa: async () => ({ ok: false, motivo: 'lotado' }) }, { mensagem: antiga })
+    expect((await (await analisar(m.app)).json()).lead.mensagem).toBe(padrao)
+  })
+
+  it.each([
+    ['Tentei abrir o site mas ele não carregou.', true],
+    ['O site da loja está fora do ar.', true],
+    ['O site apresentou erro.', true],
+    ['A página de vocês está bloqueada.', true],
+    ['Vi o site de vocês; como a loja não abre aos domingos, pensei em um catálogo.', false],
+    ['Oficina com site cadastrado e Instagram inativo.', false],
+    ['Vi o site. O telefone não funciona.', false],
+    ['No mapa não aparece site.', false],
+  ])('%s fala de falha do site: %s', (frase, esperado) => {
+    expect(alegaFalhaDoSite(frase)).toBe(esperado)
   })
 
   it('se a IA falhar, mantém a mensagem que já existia e avisa', async () => {

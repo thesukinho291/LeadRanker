@@ -34,12 +34,17 @@ export type ResultadoNota = {
 }
 
 const PONTOS_COMBINA = { alta: 30, media: 20, baixa: 5, incerto: 12 }
-const PONTOS_WHATSAPP = { alta: 30, media: 20, baixa: 14 }
+const PONTOS_WHATSAPP = { alta: 30, media: 26, baixa: 14 }
 const PONTOS_CELULAR = { alta: 28, media: 25, baixa: 23 }
 const PONTOS_FIXO = { alta: 22, media: 20, baixa: 14 }
 const PONTOS_CONFIANCA = { alta: 4, media: 3, baixa: 1 }
 const ANO_MS = 365 * 24 * 60 * 60 * 1000
-const OFERTA_DIGITAL = /\b(?:sites?|sitios?|web[\s-]?sites?|paginas?|lojas?\s+(?:virtual|virtuais|online)|softwares?|sistemas?|aplicativos?|apps?|marketing\s+digital|presenca\s+digital|e[\s-]?commerces?|landing\s+pages?|plataformas?\s+digitais|desenvolvimento\s+web)\b/
+// "Sistema" e "página" sozinhos servem para outras coisas (sistema de energia solar, página de jornal).
+const OFERTA_DIGITAL = /^(?:paginas?|sistemas?)$|\b(?:sites?|websites?|web|paginas? (?:de vendas?|na internet|online)|landing pages?|lojas? (?:virtual|virtuais|online)|e-?commerces?|softwares?|sistemas? (?:online|de gestao|sob medida|para (?:empresas?|comercios?|lojas?|internet))|aplicativos?|apps?|saas|marketing digital|presenca digital)\b/
+
+export function ofertaDigital(oferta: string): boolean {
+  return OFERTA_DIGITAL.test(oferta.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim())
+}
 
 export function classificar(nota: number): Classificacao {
   if (nota >= 70) return 'quente'
@@ -81,8 +86,7 @@ function parteCombina(d: DadosParaNota, nivel: keyof typeof PONTOS_COMBINA): [nu
   const motivo = (nivel !== 'incerto' && d.ia?.combina.motivo) || 'Ainda não deu para saber se combina com sua oferta.'
   if (d.rede) return [PONTOS_COMBINA.baixa, motivo]
 
-  const oferta = d.oferta?.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase() ?? ''
-  if (!d.ia && d.siteCadastrado !== undefined && OFERTA_DIGITAL.test(oferta)) {
+  if (!d.ia && d.siteCadastrado !== undefined && ofertaDigital(d.oferta ?? '')) {
     return d.siteCadastrado.trim()
       ? [PONTOS_COMBINA.incerto, 'Tem site cadastrado. Ainda falta avaliar se combina com sua oferta.']
       : [24, 'Não tem site cadastrado. A análise pode confirmar se combina com sua oferta.']
@@ -121,7 +125,7 @@ export function calcularNota(d: DadosParaNota): ResultadoNota {
   const provisoria = !d.ia || Boolean(d.iaFalhou) || nivelCombina === 'incerto' || atividade.incerto
   const partes = { falar, combina, funcionando, confiaveis, provisoria }
   const soma = falar + combina + funcionando + confiaveis
-  let teto = nivelCombina === 'alta' && !d.iaFalhou ? 100 : 69
+  let teto = nivelCombina === 'alta' ? 100 : 69
   if (!falar || d.rede || nivelCombina === 'baixa') teto = 49
   if (d.rede && matrizDecide(d.motivoRede)) teto = 25
   if (d.ia?.parece_ativa === 'nao') teto = Math.min(teto, 29)

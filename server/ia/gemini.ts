@@ -4,7 +4,13 @@ import { analisarComCloudflare, type ConfigCloudflare } from './cloudflare.js'
 import { montarInstrucao, type Perfil } from './instrucao.js'
 import { descartarInventado, esquemaResultadoIa, type ResultadoIa } from './validar.js'
 
-export type EntradaIa = { lead: Record<string, unknown>; fatos?: string[]; textoSite: string; textoBusca?: string }
+export type EntradaIa = {
+  lead: Record<string, unknown>
+  fatos?: string[]
+  siteIncerto?: boolean // o site não respondeu para nós, o que não prova que ele tem problema
+  textoSite: string
+  textoBusca?: string
+}
 export type RespostaIa = { ok: true; ia: ResultadoIa } | { ok: false; motivo: 'limite' | 'lotado' | 'erro' }
 export type OpcoesIa = {
   fetch?: typeof fetch
@@ -78,6 +84,7 @@ const montarEsquemaResposta = (gemini: boolean) => {
 
 function montarPedido(e: EntradaIa) {
   return [
+    ...(e.siteIncerto ? ['Não consegui conferir o site desta empresa. Não diga nem insinue se ele abre, carrega ou está no ar, e não use isso como motivo, prova ou assunto.', ''] : []),
     'Dados públicos da empresa (use só o que está aqui):',
     JSON.stringify(e.lead, null, 2),
     '',
@@ -92,10 +99,10 @@ function montarPedido(e: EntradaIa) {
   ].join('\n')
 }
 
-function validarResultado(resposta: unknown, entrada: EntradaIa, _perfil: Perfil): ResultadoIa {
+function validarResultado(resposta: unknown, entrada: EntradaIa, perfil: Perfil): ResultadoIa {
   const dados: unknown = typeof resposta === 'string' ? JSON.parse(resposta) : resposta
   const ia = esquemaResultadoIa.parse(dados)
-  if (perdeuAcentos(ia.mensagem)) throw new Error('Mensagem sem acentos')
+  if (perdeuAcentos(ia.mensagem, [entrada.lead.nome, entrada.lead.endereco, perfil.nome, perfil.empresa, perfil.oferta].join(' '))) throw new Error('Mensagem sem acentos')
   return descartarInventado(ia, {
     dados: Object.values(entrada.lead).filter((v) => typeof v === 'string').join('\n'),
     fatos: (entrada.fatos ?? []).join('\n'),

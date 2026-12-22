@@ -24,6 +24,9 @@ const proximidade = new RegExp([
   /\b(?:sou|somos|moro|moramos|trabalho|trabalhamos|atendo|atendemos)\s+(?:da|na)\s+regi[aã]o\b/,
   /\b(?:mesma|nossa|nesta|nessa|desta|dessa)\s+regi[aã]o\b/,
 ].map((expressao) => expressao.source).join('|'), 'giu')
+// "aqui da Pachbann" e "aqui no seu site" não dizem onde a pessoa está. "aqui no centro" diz.
+const marcadorComNome = /^aqui (?:mesmo )?(?:na|no|nas|nos|da|do|das|dos)$/
+const pareceLugar = /^(?:(?:mesm|noss|su|voss)[ao]s? )?(?:regiao|cidade|bairro|centro|rua|avenida|av|vila|jardim|jd|parque|zona|distrito|interior|capital|estado|municipio|praca|rodovia|proximidades|redondezas|vizinhanca|grande)\b/
 const localSemNome = /^(?:aqui\s+(?:mesmo\s+)?(?:na|pela)\s+regi[aã]o|aqui\s+(?:(?:bem|por)\s+)?(?:perto|pertinho)|por\s+aqui)\b/iu
 const introduzCidade = /^(?:aqui\s+(?:mesmo\s+)?(?:em|de|na|no|da|do))$/iu
 const oferta = /(?:^|[.!?;,:\n])\s*(?:fa[cç]o|fazemos|crio|criamos|desenvolvo|desenvolvemos|ofere[cç]o|oferecemos|trabalho\s+com|trabalhamos\s+com)\s+([\p{L}\p{M}][\p{L}\p{M}\s-]*)$/iu
@@ -42,6 +45,9 @@ export function conferirRegiao(mensagem: string, cidadeEmpresa: string, cidadeRe
     const marcador = normalizarTexto(achado[0]).replace(/\s+/g, ' ')
     // Referências ao canal ou à fonte não dizem onde o remetente está.
     if (/^aqui (?:no whatsapp|no mapa|na mensagem)\b/i.test(`${marcador}${depois}`)) continue
+    const seguinte = normalizarTexto(depois).replace(/\s+/g, ' ').trim()
+    const citaCidade = [empresa.nome, remetente.nome].some((nome) => nome && (seguinte + ' ').startsWith(nome))
+    if (marcadorComNome.test(marcador) && !pareceLugar.test(seguinte) && !citaCidade) continue
     if (marcador === 'por aqui' && /\b(?:mandar|enviar|responder|mostrar|conversar)\b[^.!?;\n]*$/iu.test(antes)) continue
 
     let local = mensagem.slice(achado.index).match(localSemNome)?.[0]

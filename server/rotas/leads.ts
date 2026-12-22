@@ -176,7 +176,9 @@ export function criarRotasLeads(deps: DepsLeads = { autenticar: autenticarPadrao
         },
         agora,
       )
-      const nota = notaDoLead(final, site, confianca, agora)
+      // Antes da análise, a nota depende do que a pessoa oferece. Sem o perfil, a conta segue neutra.
+      const perfil = lead.ia ? null : await analise.lerPerfil(ownerId).catch(() => null)
+      const nota = notaDoLead(final, site, confianca, agora, perfil?.oferta)
       Object.assign(valores, { confianca, nota: nota.nota, nota_partes: nota.partes, classificacao: nota.classificacao, motivos: nota.motivos })
     }
 

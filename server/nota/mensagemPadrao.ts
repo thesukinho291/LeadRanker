@@ -1,37 +1,31 @@
-// Mensagem usada quando a IA não está disponível.
-// Port de src/message_builder.py (tag v1-desktop).
+// Mensagem usada quando a IA não está disponível ou escreveu algo que não dá para confirmar.
+// Só diz o que é certo: quem escreve, o que oferece e onde achou a empresa.
+import type { Perfil } from '../ia/instrucao.js'
+import { ofertaDigital } from './calcularNota.js'
+
 export type DadosMensagem = {
-  nicho: string
-  cidade: string
+  nome: string
   site: string
-  instagram: string
-  siteIncerto?: boolean
-  siteBasico: boolean
-  siteMotivos: string[]
+  perfil: Pick<Perfil, 'nome' | 'empresa' | 'oferta'>
 }
 
-function contexto(l: DadosMensagem) {
-  const nicho = l.nicho ? l.nicho.toLowerCase() : 'empresas locais'
-  const cidade = l.cidade || 'sua região'
-  return `sobre empresas de ${nicho} em ${cidade}`
+function comoFrase(oferta: string) {
+  const texto = oferta.trim().split('\n')[0].replace(/[\s.!;,]+$/, '')
+  // "Sites" vira "sites" no meio da frase, mas sigla ("TI") continua igual.
+  return /^\p{Lu}\p{Ll}/u.test(texto) ? texto[0].toLowerCase() + texto.slice(1) : texto
 }
 
-function oportunidade(l: DadosMensagem) {
-  if (!l.site && !l.instagram) return 'criar uma presença digital mais forte para captar clientes locais'
-  if (!l.site) return 'ter uma página simples e profissional para facilitar o contato dos clientes'
-  if (!l.siteIncerto && l.siteBasico && l.siteMotivos[0]) {
-    const motivo = l.siteMotivos[0].toLowerCase().replace(/\.+$/, '')
-    return `melhorar o site atual, principalmente porque ${motivo}`
-  }
-  if (!l.siteIncerto && l.siteBasico) return 'melhorar o site atual e deixar a presença digital mais clara'
-  if (!l.instagram) return 'fortalecer a presença digital e melhorar os canais de contato'
-  return 'melhorar a captação de clientes pela presença digital'
-}
-
-export function mensagemPadrao(l: DadosMensagem): string {
+export function mensagemPadrao({ nome, site, perfil }: DadosMensagem): string {
+  const empresa = perfil.empresa.trim() ? `, da ${perfil.empresa.trim()}` : ''
+  const achado = `Encontrei ${nome.trim() || 'vocês'} no mapa`
+  const semSite = !site.trim() && ofertaDigital(perfil.oferta) ? ', mas lá não aparece um site' : ''
   return (
-    `Boa tarde, tudo bem? Estava pesquisando ${contexto(l)} e percebi uma ` +
-    `oportunidade de ${oportunidade(l)}. Trabalho com soluções simples para ` +
-    'empresas locais e posso te mostrar uma ideia rápida, sem compromisso.'
+    `Oi, tudo bem? Meu nome é ${perfil.nome.trim()}${empresa}, e trabalho com ${comoFrase(perfil.oferta)}. ` +
+    `${achado}${semSite}. Posso te mostrar como funciona?`
   )
+}
+
+// Até 12/2026 a mensagem padrão era outra e podia falar mal do site da empresa sem ter certeza.
+export function ehPadraoAntiga(mensagem: string): boolean {
+  return mensagem.startsWith('Boa tarde, tudo bem? Estava pesquisando sobre empresas de ')
 }
