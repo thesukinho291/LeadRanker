@@ -34,6 +34,7 @@ type Opcoes = {
   envio?: DetalheEnvio | null
   liberar?: 'ok' | 'ja_entregue' | 'em_andamento'
   tentativas?: Tentativa[]
+  criar?: RepositorioEnvios['criar']
 }
 
 function montar(o: Opcoes = {}) {
@@ -43,10 +44,10 @@ function montar(o: Opcoes = {}) {
   const repo: RepositorioEnvios = {
     leadsDaConta: async (_dono, ids) => ids.filter((id) => [L1, L2, L3].includes(id)),
     existentes: async (_dono, ids) => (o.existentes ?? []).filter((e) => ids.includes(e.lead_id)),
-    criar: async (_dono, ids) => {
+    criar: o.criar ?? (async (_dono, ids) => {
       criados.push(ids)
-      return ids.map((lead_id, i) => ({ lead_id, id: `novo-${i + 1}` }))
-    },
+      return { novos: ids.map((lead_id, i) => ({ lead_id, id: `novo-${i + 1}` })), repetidos: [] }
+    }),
     listar: async () => [],
     pegar: async () => o.envio ?? null,
     tentativas: async () => o.tentativas ?? [],
@@ -80,6 +81,35 @@ const post = (corpo?: unknown) => ({
 const get = { headers: { Authorization: 'Bearer jwt' } }
 
 describe('POST /leads/enviar', () => {
+  it('entrega só os envios que cada pedido ganhou na disputa pelo mesmo lead', async () => {
+    const gravados = new Map<string, string>()
+    const { app, entregues } = montar({
+      criar: async (_dono, ids) => {
+        const novos: Array<{ lead_id: string; id: string }> = []
+        const repetidos: typeof novos = []
+        for (const lead_id of ids) {
+          const anterior = gravados.get(lead_id)
+          const id = anterior ?? `envio-${lead_id}`
+          gravados.set(lead_id, id)
+          const destino = anterior ? repetidos : novos
+          destino.push({ lead_id, id })
+        }
+        return { novos, repetidos }
+      },
+    })
+    const respostas = await Promise.all([[L1], [L1, L2], [L1]].map((lead_ids) =>
+      app.request('/leads/enviar', post({ lead_ids })),
+    ))
+    const corpos = await Promise.all(respostas.map((r) => r.json()))
+    expect(respostas.some((r) => r.status === 409)).toBe(true)
+    for (const [i, corpo] of corpos.entries()) {
+      if (corpo.criados?.some((e: { lead_id: string }) => e.lead_id === L1)) continue
+      expect(corpo.ignorados).toEqual([{ lead_id: L1, motivo: 'ja_enviado', envio_id: gravados.get(L1) }])
+      expect(respostas[i].status).toBe(corpo.criados?.length ? 202 : 409)
+    }
+    expect(entregues).toEqual(expect.arrayContaining([...gravados.values()]))
+    expect(entregues).toHaveLength(2)
+  })
   it('202: cria os envios novos, entrega na hora e lista os que já tinham ido', async () => {
     const { app, criados, entregues } = montar({ existentes: [{ lead_id: L1, id: E1 }] })
     const r = await app.request('/leads/enviar', post({ lead_ids: [L1, L2] }))
@@ -139,9 +169,12 @@ describe('POST /leads/enviar', () => {
   })
 
   it('429 quando passa do limite de envios por hora', async () => {
-    const r = await montar({ limite: false }).app.request('/leads/enviar', post({ lead_ids: [L2] }))
+    const { app, criados, entregues } = montar({ limite: false })
+    const r = await app.request('/leads/enviar', post({ lead_ids: [L2] }))
     expect(r.status).toBe(429)
     expect((await r.json()).erro.codigo).toBe('limite_atingido')
+    expect(criados).toEqual([])
+    expect(entregues).toEqual([])
   })
 
   it('envio que falhou volta com o status do erro', async () => {

@@ -63,7 +63,8 @@ export async function enviarLeads(c: Context<Ambiente>, deps: DepsEnvios) {
   const v = validar(c, esquemaEnviar, corpo.dados)
   if (!v.ok) return v.resposta
   const ownerId = c.get('ownerId')
-  const ids = [...new Set(v.dados.lead_ids)]
+  const ids = [...new Set(v.dados.lead_ids.map((id) => id.toLowerCase()))]
+  const forcar = v.dados.forcar === true
 
   const integracao = await deps.pegarIntegracao(ownerId)
   if (!integracao?.webhook_url) {
@@ -74,28 +75,32 @@ export async function enviarLeads(c: Context<Ambiente>, deps: DepsEnvios) {
   const ignorados: Ignorado[] = ids.filter((id) => !daConta.includes(id)).map((lead_id) => ({ lead_id, motivo: 'lead_nao_encontrado' }))
   let paraCriar = ids.filter((id) => daConta.includes(id))
 
-  // Um lead só ganha envio novo com "forcar": true. Assim um clique duplo não manda duas vezes.
-  if (!v.dados.forcar) {
+  // A busca também encontra os envios antigos, criados com id aleatório.
+  if (!forcar) {
     const jaTem = await deps.repo.existentes(ownerId, paraCriar)
     for (const e of jaTem) ignorados.push({ lead_id: e.lead_id, motivo: 'ja_enviado', envio_id: e.id })
     paraCriar = paraCriar.filter((id) => !jaTem.some((e) => e.lead_id === id))
   }
 
-  if (paraCriar.length === 0) {
-    if (ignorados.some((i) => i.motivo === 'ja_enviado')) {
-      return c.json(
-        { erro: { codigo: 'ja_enviado', mensagem: 'Esses leads já foram enviados. Para mandar de novo, use "forcar": true.' }, ignorados },
-        409,
-      )
-    }
+  if (paraCriar.length === 0 && ignorados.every((i) => i.motivo === 'lead_nao_encontrado')) {
     return responderErro(c, 404, 'lead_nao_encontrado', 'Não achei esses leads.')
   }
 
+  // O limite vem antes da gravação para o agendador só achar envios autorizados.
   for (let i = 0; i < paraCriar.length; i++) {
     if (!(await deps.usarLimite(ownerId))) return responderErro(c, 429, 'limite_atingido', mensagemLimite('envio', deps.agora()))
   }
 
-  const novos = await deps.repo.criar(ownerId, paraCriar)
+  const { novos, repetidos } = paraCriar.length
+    ? await deps.repo.criar(ownerId, paraCriar, forcar)
+    : { novos: [], repetidos: [] }
+  for (const e of repetidos) ignorados.push({ lead_id: e.lead_id, motivo: 'ja_enviado', envio_id: e.id })
+  if (novos.length === 0) {
+    return c.json(
+      { erro: { codigo: 'ja_enviado', mensagem: 'Esses leads já foram enviados. Para mandar de novo, use "forcar": true.' }, ignorados },
+      409,
+    )
+  }
   const criados = await Promise.all(
     novos.map(async (e) => {
       let status: string = 'pendente'

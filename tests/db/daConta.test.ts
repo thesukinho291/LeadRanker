@@ -48,4 +48,10 @@ describe('daConta', () => {
     daConta('u1', cliente as never).upsert('leads', [{ osm_id: 1 }], 'owner_id,osm_type,osm_id')
     expect(chamadas).toContainEqual(['upsert', [[{ osm_id: 1, owner_id: 'u1' }], { onConflict: 'owner_id,osm_type,osm_id' }]])
   })
+
+  it('ignora conflitos sem usar um dono informado nos dados', () => {
+    const { cliente, chamadas } = clienteFalso()
+    daConta('u1', cliente as never).upsert('envios', [{ id: 'e1', owner_id: 'u2' }], 'id', { ignoreDuplicates: true })
+    expect(chamadas).toContainEqual(['upsert', [[{ id: 'e1', owner_id: 'u1' }], { onConflict: 'id', ignoreDuplicates: true }]])
+  })
 })
