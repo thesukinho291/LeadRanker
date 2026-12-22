@@ -26,6 +26,20 @@ function empresa(extra: Partial<EmpresaBruta> = {}): EmpresaBruta {
 }
 
 describe('montarLinhas', () => {
+  it('prioriza o lead sem site para oferta digital e mantém o cadastro de site neutro para contabilidade', () => {
+    const comSite = empresa({ site: 'padaria.exemplo', email: 'loja@exemplo.test', editadoEm: null, camposPreenchidosOsm: 5 })
+    const semSite = empresa({ osmId: 11, telefoneBruto: '(15) 99876-5432', email: 'loja@exemplo.test', editadoEm: null })
+    const semEmail = { ...semSite, osmId: 12, email: '', camposPreenchidosOsm: 3 }
+    const empresas = [comSite, semSite, semEmail]
+    const digitais = montarLinhas(empresas, [], 'Sorocaba', 'padaria', agora, 'criação de sites')
+    const contabeis = montarLinhas(empresas, [], 'Sorocaba', 'padaria', agora, 'contabilidade')
+    expect(digitais.map((lead) => lead.nota)).toEqual([38, 55, 55])
+    expect(digitais[1].motivos).toEqual(expect.arrayContaining([expect.stringContaining('Não tem site cadastrado')]))
+    expect(contabeis.map((lead) => lead.nota)).toEqual([38, 43, 43])
+    const semSiteComFixo = { ...comSite, site: '', email: '', camposPreenchidosOsm: 3 }
+    expect(montarLinhas([semSiteComFixo], [], 'Sorocaba', 'padaria', agora, 'contabilidade')[0].nota).toBe(contabeis[0].nota)
+  })
+
   it('grava o e-mail e conta o contato na nota', () => {
     const [lead] = montarLinhas([empresa({ telefoneBruto: '', email: 'loja@exemplo.test' })], [], 'Sorocaba', 'padaria', agora)
     expect(lead).toMatchObject({ email: 'loja@exemplo.test', nota_partes: { falar: 6 } })
@@ -39,7 +53,7 @@ describe('montarLinhas', () => {
     expect(l.cidade).toBe('Sorocaba')
     expect(l.nicho).toBe('padaria')
     expect(typeof l.nota).toBe('number')
-    expect(l.nota_partes).toEqual({ falar: 20, combina: 12, funcionando: 2, confiaveis: 7, provisoria: true })
+    expect(l.nota_partes).toEqual({ falar: 20, combina: 12, funcionando: 0, confiaveis: 7, provisoria: true })
     expect(['quente', 'bom', 'medio', 'frio']).toContain(l.classificacao)
     expect((l.confianca as Record<string, unknown>).telefone).toBeTruthy()
   })
@@ -124,7 +138,8 @@ describe('salvarBusca', () => {
         return { select: async () => ({ data: linhas, error: null }) }
       },
     }
-    await salvarBusca('u1', [empresa()], 'Sorocaba', 'padaria', agora, conta as never)
+    await salvarBusca('u1', [empresa()], 'Sorocaba', 'padaria', { agora, conta: conta as never, oferta: 'sites' })
     expect(gravadas[0].telefone).toBe('+5515999998888')
+    expect(gravadas[0].motivos).toContain('Não tem site cadastrado. A análise pode confirmar se combina com sua oferta.')
   })
 })

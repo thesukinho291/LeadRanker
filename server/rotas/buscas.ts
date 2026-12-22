@@ -11,6 +11,7 @@ import { FonteComReserva } from '../fontes/comReserva.js'
 import { CidadeNaoEncontrada, FonteOpenStreetMap, MapaIndisponivel, chaveBusca, type CacheMapa } from '../fontes/openstreetmap.js'
 import { FonteOverture } from '../fontes/overture.js'
 import type { EmpresaBruta, FonteDeEmpresas } from '../fontes/tipos.js'
+import { lerPerfil } from '../leads/analisarLead.js'
 import { repositorioLeads, type Lead } from '../leads/repositorio.js'
 import { salvarBusca } from '../leads/salvarBusca.js'
 import { mensagemLimite, usarLimite } from '../limites.js'
@@ -29,7 +30,8 @@ export type DepsBuscas = {
   lerCacheBusca: CacheMapa['lerBusca']
   usarLimite: (ownerId: string) => Promise<boolean>
   existentes: (ownerId: string, osmIds: number[]) => Promise<Set<string>>
-  salvar: (ownerId: string, empresas: EmpresaBruta[], cidade: string, nicho: string) => Promise<Lead[]>
+  lerPerfil: (ownerId: string) => Promise<{ oferta: string } | null>
+  salvar: (ownerId: string, empresas: EmpresaBruta[], cidade: string, nicho: string, oferta?: string) => Promise<Lead[]>
   leadsDaDemo: (ownerId: string) => Promise<Lead[]>
   agora: () => Date
 }
@@ -57,7 +59,8 @@ function depsPadrao(): DepsBuscas {
     lerCacheBusca: cacheSupabase.lerBusca,
     usarLimite: (ownerId) => usarLimite(ownerId, 'busca'),
     existentes: buscarExistentes,
-    salvar: (ownerId, empresas, cidade, nicho) => salvarBusca(ownerId, empresas, cidade, nicho),
+    lerPerfil,
+    salvar: (ownerId, empresas, cidade, nicho, oferta) => salvarBusca(ownerId, empresas, cidade, nicho, { oferta }),
     leadsDaDemo: async (ownerId) => (await repositorioLeads.listar(ownerId, { pagina: 1 })).leads,
     agora: () => new Date(),
   }
@@ -104,7 +107,8 @@ export function criarRotasBuscas(deps: DepsBuscas = depsPadrao()) {
     const osmIds = [...new Set(empresas.map((empresa) => empresa.osmId))]
     const jaTem = osmIds.length ? await deps.existentes(ownerId, osmIds) : new Set<string>()
     const candidatas = (novas ? empresas.filter((empresa) => !jaTem.has(chaveOsm(empresa))) : empresas).slice(0, quantidade)
-    const leads = await deps.salvar(ownerId, candidatas, cidade, nicho)
+    const perfil = candidatas.length ? await deps.lerPerfil(ownerId).catch(() => null) : null
+    const leads = await deps.salvar(ownerId, candidatas, cidade, nicho, perfil?.oferta)
     const salvas = new Set(candidatas.map(chaveOsm))
     const restantes = empresas.map(chaveOsm).filter((chave) => !jaTem.has(chave) && !salvas.has(chave)).length
     return c.json({ leads, restantes, aviso }, 201)

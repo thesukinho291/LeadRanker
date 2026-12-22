@@ -32,14 +32,78 @@ describe('calcularNota', () => {
 
   it('busca tem quatro partes e nota provisória', () => {
     expect(calcularNota(A)).toMatchObject({
-      nota: 37, classificacao: 'medio',
-      partes: { falar: 20, combina: 12, funcionando: 2, confiaveis: 3, provisoria: true },
+      nota: 35, classificacao: 'medio',
+      partes: { falar: 20, combina: 12, funcionando: 0, confiaveis: 3, provisoria: true },
     })
   })
 
   it('contato direto com baixa confiança perde pontos', () => {
     const baixa = calcularNota({ ...A, confianca: { ...A.confianca, telefone: { nivel: 'baixa', origem: 'mapa', motivo: '' } } })
     expect(baixa.partes.falar).toBeLessThan(calcularNota(A).partes.falar)
+  })
+
+  it('distingue celular, fixo e WhatsApp confirmado', () => {
+    const fixo = calcularNota(A)
+    const entrada = { ...A, telefone: '+55 (15) 99876-5432' }
+    const celular = calcularNota(entrada)
+    const whatsapp = calcularNota({
+      ...entrada, whatsapp: entrada.telefone,
+      confianca: { ...A.confianca, whatsapp: { nivel: 'alta', origem: 'site', motivo: '' } },
+    })
+    expect(fixo.motivos[0]).toContain('Tem telefone fixo')
+    expect(celular.motivos[0]).toContain('Tem celular')
+    expect(celular.motivos[0]).not.toContain('WhatsApp')
+    expect(celular.partes.falar).toBeGreaterThan(fixo.partes.falar)
+    expect(celular.partes.falar).toBeLessThan(whatsapp.partes.falar)
+    expect(whatsapp.partes.falar).toBe(30)
+  })
+
+  it.each(['Sites', 'SÍTIO', 'Website', 'página', 'loja virtual', 'software', 'sistema', 'aplicativo', 'marketing digital'])(
+    'prioriza quem não tem site cadastrado para a oferta %s', (oferta) => {
+      const semSite = calcularNota({ ...A, oferta, siteCadastrado: ' ' })
+      const comSite = calcularNota({ ...A, oferta, siteCadastrado: 'loja.exemplo' })
+      expect(semSite.nota).toBeGreaterThan(comSite.nota)
+      expect(semSite.motivos[1]).toContain('Não tem site cadastrado')
+      expect(semSite.partes.provisoria).toBe(true)
+    },
+  )
+
+  it.each(['', 'contabilidade', 'uniformes para visitas', 'serviços sistêmicos', 'marketing impresso'])(
+    'trata o cadastro de site como neutro para a oferta %s', (oferta) => {
+      expect(calcularNota({ ...A, oferta, siteCadastrado: '' }))
+        .toEqual(calcularNota({ ...A, oferta, siteCadastrado: 'loja.exemplo' }))
+    },
+  )
+
+  it('respeita os tetos e faz as partes somarem a nota', () => {
+    const confianca = Object.fromEntries(Object.keys(A.confianca).map((c) => [c, { nivel: 'alta', origem: 'site', motivo: '' }])) as DadosParaNota['confianca']
+    const forte = { ...A, whatsapp: A.telefone, site: { ...site, temWhatsapp: true }, editadoEm: '2026-12-01', confianca }
+    const cenarios = [
+      [calcularNota(forte), 69],
+      [calcularNota({ ...forte, ia: { ...ia, combina: { nivel: 'incerto', motivo: '' } } }), 69],
+      [calcularNota({ ...forte, ia: { ...ia, combina: { nivel: 'media', motivo: 'Site bem completo.' } } }), 69],
+      [calcularNota({ ...forte, ia: { ...ia, combina: { nivel: 'baixa', motivo: 'Site bem completo.' } } }), 49],
+      [calcularNota({ ...forte, ia, rede: true, motivoRede: "nome contém 'sorridents'" }), 25],
+      [calcularNota({ ...forte, ia: { ...ia, parece_ativa: 'nao' } }), 29],
+    ] as const
+    for (const [{ nota, partes: { falar, combina, funcionando, confiaveis } }, teto] of cenarios) {
+      expect(nota).toBe(teto)
+      expect(falar + combina + funcionando + confiaveis).toBe(nota)
+    }
+  })
+
+  it('limita a 69 o site completo que a IA considerou combinação média', () => {
+    const alta = { nivel: 'alta', origem: 'site', motivo: '' } as const
+    const nota = calcularNota({
+      ...A, whatsapp: '(15) 99876-5432', site: { ...site, temWhatsapp: true },
+      confianca: { ...A.confianca, whatsapp: alta, site: alta, endereco: A.confianca.telefone },
+      ia: { ...ia, combina: { nivel: 'media', motivo: 'Site bem completo.' } },
+    })
+    expect(nota).toMatchObject({
+      nota: 69, classificacao: 'bom',
+      partes: { falar: 30, combina: 20, funcionando: 15, confiaveis: 4, provisoria: false },
+    })
+    expect(nota.motivos[1]).toContain('Site bem completo.')
   })
 
   it('site com contato e Instagram valem menos que telefone', () => {
