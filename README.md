@@ -1,127 +1,91 @@
 # LeadRanker
 
-Eu tenho a PachBann e preciso achar empresas da minha região que valem uma mensagem. Antes eu fazia isso no Google Maps, uma por uma, e anotava numa planilha. Perdia o histórico, mandava mensagem duas vezes para a mesma empresa e não sabia quem já tinha respondido.
+Eu tenho a PachBann e preciso achar empresas da região que valem uma mensagem. Fazia isso no Google Maps, uma por uma, anotando numa planilha. Funcionava mal: eu perdia o histórico e não sabia quem já tinha respondido.
 
-O LeadRanker começou como um app desktop em Python. Esta é a versão web. Ela faz a mesma busca e acrescenta o que faltava: mandar os leads para um CRM e mostrar o que aconteceu quando o envio não chega.
+Então fiz o LeadRanker. Eu digito o ramo e a cidade, ele procura no mapa, dá uma nota para cada empresa e já deixa a mensagem escrita. Quem lê e envia sou eu.
 
-Está no ar em https://leadranker.pachbann.com.br. Tem uma demonstração aberta, com empresas inventadas, para quem quiser testar sem criar conta.
+**Dá para testar agora: https://leadranker.pachbann.com.br**. É só clicar em "Ver demonstração". Não precisa criar conta, as empresas são inventadas e tudo some em 24 horas.
 
-## O que ele faz
+![Resultado de uma busca: cada empresa é uma loja na rua, com a nota na placa](docs/imagens/rua.webp)
 
-Você escolhe a cidade e o nicho (ex.: Sorocaba, padaria). Ele busca as empresas no OpenStreetMap, olha o site de cada uma e dá uma nota de 0 a 100. A nota diz o quanto vale a pena entrar em contato, não se a empresa é boa. Empresa sem site ou com site fraco sobe. Filial de rede grande desce, porque quase nunca contrata nada por conta própria.
+## De cara nova
 
-Cada lead mostra por que tirou aquela nota. Dá para mudar a etapa (novo, contatado, respondeu...) e mandar para o CRM.
+A primeira versão era um programa em Python que só abria no meu computador. Agora é um site, funciona no celular também, e o resultado da busca é uma rua em 3D. Cada empresa é uma loja, a vitrine muda com o ramo e a nota fica na placa. No modo escuro anoitece e as lojas acendem. Em aparelho mais fraco a rua aparece desenhada, sem 3D, para não travar.
+
+| A mensagem | O motivo da nota |
+|---|---|
+| ![Ficha de uma padaria com a mensagem pronta e o botão do WhatsApp](docs/imagens/mensagem.webp) | ![As quatro partes da nota 82, cada uma com o motivo](docs/imagens/nota.webp) |
+
+<img src="docs/imagens/celular-noite.webp" alt="O LeadRanker no celular, no modo escuro" width="300">
+
+## Como a nota funciona
+
+Vai de 0 a 100 e responde uma pergunta só: vale a pena falar com essa empresa agora? Não diz se a empresa é boa.
+
+| Parte | Vale até | O que conta |
+|---|---|---|
+| Dá para falar com ela? | 30 | WhatsApp ou telefone. Só Instagram ou formulário vale menos |
+| Combina com o que eu vendo? | 30 | A IA compara a empresa com o meu perfil e precisa mostrar a prova |
+| Está funcionando? | 20 | O site abre, tem WhatsApp, o cadastro do mapa é recente |
+| Os dados são confiáveis? | 20 | De onde veio cada dado e há quanto tempo foi atualizado |
+
+De 70 para cima é quente. Empresa sem nenhum contato nunca passa de 49. Franquia de marca conhecida para em 25, porque quem decide é a matriz.
+
+A conta é código comum, sem IA: está em [`server/nota/calcularNota.ts`](server/nota/calcularNota.ts).
+
+## Onde entra a IA
+
+Em duas coisas: dizer se a empresa combina com o que eu vendo e escrever o rascunho da mensagem. Uso o Gemini, com o Cloudflare Workers AI de reserva para quando ele está lotado.
+
+Para dizer que combina, ela tem que copiar um trecho do site ou dos dados da empresa como prova. Sem prova, a resposta vira "incerto". E se as duas falharem, a ficha usa uma mensagem padrão e avisa.
+
+Ela não procura empresa, não calcula a nota e não envia nada.
 
 ## Por que OpenStreetMap
 
-A API do Google Places é paga e raspar o Google Maps não é uma opção. O OpenStreetMap é aberto e grátis. Os dados às vezes vêm incompletos, mas isso já diz alguma coisa: empresa sem telefone ou site no mapa costuma ter pouca presença digital.
+O Google Places é pago, e raspar o Google Maps não é uma opção. O OpenStreetMap é aberto. O lado ruim é que falta dado: muita empresa aparece sem telefone. Por isso a ficha deixa corrigir os dados na mão e mostra de onde veio cada um.
 
-## O que a IA faz e o que ela não faz
+## Mandando para um CRM
 
-A IA usa o Gemini para avaliar a empresa e escrever a mensagem de abordagem, com o Cloudflare Workers AI como reserva opcional. Ela recebe os dados públicos da empresa e o meu perfil (nome, o que eu ofereço, onde atendo) e escreve um texto curto no meu jeito.
+Dá para mandar as empresas para um CRM por webhook, com assinatura e sem duplicar. Se o CRM cair, ele tenta de novo sozinho até 5 vezes. Se o erro for no dado ou na URL, ele para e diz o que corrigir.
 
-Ela não busca empresas, não dá a nota e não inventa telefone, site ou endereço. A busca e a nota são código normal, e dá para ler em `server/`. A mensagem também não sai sozinha: o botão abre o WhatsApp com o texto pronto e quem aperta enviar sou eu.
+Quem não tem CRM pode usar o de teste, que vem dentro do site. Você escolhe como ele responde (aceitar, dar erro 500, demorar demais...) e vê o que acontece.
 
-## Como um lead chega no CRM
-
-```text
-LeadRanker                                   CRM
-    |                                         |
-    |  POST na URL do webhook                 |
-    |  corpo: JSON do lead                    |
-    |  X-LeadRanker-Assinatura: sha256=...    |
-    |  Idempotency-Key: id do envio           |
-    | --------------------------------------> |
-    |                                         |  confere a assinatura
-    |                                         |  já recebeu essa chave? ignora
-    |              200 { recebido: true }     |
-    | <-------------------------------------- |
-    |                                         |
-  guarda a tentativa: status, tempo, resposta
-```
-
-A assinatura é um HMAC do corpo com um segredo que só o LeadRanker e o CRM conhecem. Se o CRM refaz a conta e bate, ele sabe que a mensagem veio de mim e não foi mexida no caminho.
-
-A `Idempotency-Key` é como o número de um pedido. Se o mesmo envio chegar duas vezes (porque eu reenviei, ou porque a resposta se perdeu), o CRM vê que já aceitou aquele número e não cria o lead duplicado.
-
-Para testar sem ter um CRM, o LeadRanker tem um CRM de teste dentro dele. Na tela CRM de teste você escolhe como ele responde: aceitar, dar erro 500, recusar os dados, demorar demais, ficar instável ou recusar a assinatura. Aí manda leads e vê o que acontece.
-
-## Quando o envio dá erro
-
-Cada envio fica guardado com todas as tentativas. Na tela Integração dá para abrir um envio e ver o JSON que foi, os cabeçalhos, o que o CRM respondeu e o motivo em português.
-
-| O que aconteceu | O que quer dizer | O que eu faço |
-|---|---|---|
-| 401 ou 403 | O CRM não aceitou a assinatura | Confiro se o segredo é o mesmo nos dois lados |
-| 404 | A URL do webhook está errada | Corrijo a URL na tela Integração |
-| 400 ou 422 | O CRM recusou os dados do lead (ex.: telefone sem DDD) | Corrijo o lead e reenvio. Reenviar sem corrigir dá o mesmo erro |
-| 429 | Mandei rápido demais | Nada. Ele tenta de novo sozinho |
-| 500 ou outro 5xx | Erro do lado do CRM | Nada. Ele tenta de novo sozinho |
-| Demorou mais de 10 s | O CRM está lento ou fora do ar | Nada. Ele tenta de novo sozinho |
-| Não achou o endereço | A URL tem erro de digitação ou o domínio não existe | Corrijo a URL |
-
-Quando o problema é do lado do CRM (lento, fora do ar, 5xx, 429), o LeadRanker tenta de novo depois de 1, 5, 15 e 60 minutos. Se der errado nas 5 tentativas, ele desiste e o envio fica marcado. Quando o problema é nos dados ou na configuração, tentar de novo não adianta, então ele para na primeira e diz o que corrigir. Em qualquer caso tem o botão Reenviar.
-
-## Usando a API
-
-Tudo o que as telas fazem dá para fazer pela API. Na tela API eu gero uma chave e uso no cabeçalho.
-
-`GET /api/leads/resumo` devolve o total de leads e a contagem por etapa da conta logada.
-
-```bash
-# leads quentes
-curl "https://SEU-ENDERECO/api/leads?classificacao=quente" \
-  -H "Authorization: Bearer lr_SUA_CHAVE"
-
-# mudar a etapa de um lead
-curl -X PATCH https://SEU-ENDERECO/api/leads/ID_DO_LEAD \
-  -H "Authorization: Bearer lr_SUA_CHAVE" \
-  -H "Content-Type: application/json" \
-  -d '{"etapa": "contatado"}'
-
-# mandar para o CRM (até 10 por vez)
-curl -X POST https://SEU-ENDERECO/api/leads/enviar \
-  -H "Authorization: Bearer lr_SUA_CHAVE" \
-  -H "Content-Type: application/json" \
-  -d '{"lead_ids": ["ID_DO_LEAD"]}'
-
-# excluir leads (até 50 por vez, não tem volta)
-curl -X POST https://SEU-ENDERECO/api/leads/excluir \
-  -H "Authorization: Bearer lr_SUA_CHAVE" \
-  -H "Content-Type: application/json" \
-  -d '{"lead_ids": ["ID_DO_LEAD"]}'
-
-# envios que deram erro
-curl "https://SEU-ENDERECO/api/envios?status=erro_definitivo" \
-  -H "Authorization: Bearer lr_SUA_CHAVE"
-
-# reenviar
-curl -X POST https://SEU-ENDERECO/api/envios/ID_DO_ENVIO/reenviar \
-  -H "Authorization: Bearer lr_SUA_CHAVE"
-```
-
-O envio responde 202 e não 201. 201 quer dizer "criei". 202 quer dizer "aceitei, mas pode terminar depois", porque a entrega pode precisar de mais tentativas.
-
-Os erros sempre voltam no mesmo formato:
-
-```json
-{ "erro": { "codigo": "sem_webhook", "mensagem": "Configure a URL do webhook na tela Integração antes de enviar." } }
-```
+Os detalhes estão em [docs/crm.md](docs/crm.md). A API está em [docs/api.md](docs/api.md).
 
 ## Rodando na sua máquina
 
 Precisa de Node 22 ou mais novo e de um projeto no Supabase.
 
 ```bash
+git clone https://github.com/thesukinho291/LeadRanker.git
+cd LeadRanker
 npm install
-cp .env.example .env   # preencha com as suas chaves
+cp .env.example .env
 npm run dev
 ```
 
-As tabelas estão em `supabase/migrations/`. Os testes rodam com `npm test`.
+No Supabase:
 
-Feito com React, Vite, Tailwind, Hono (a API, numa função da Vercel), Supabase (banco e login), Gemini e Cloudflare Workers AI (reserva ativada com `CLOUDFLARE_ACCOUNT_ID` e `CLOUDFLARE_API_TOKEN`).
+1. Rode os arquivos de `supabase/migrations/` em ordem. O `0006` chama o meu endereço a cada minuto para reenviar o que falhou: troque pelo seu antes de rodar e guarde o `INTERNO_SECRET` no Vault, com o nome `interno_secret`.
+2. Ligue o login anônimo (é ele que abre a demonstração) e o login com Google.
+3. Em Auth Hooks, aponte o "Before User Created" para `antes_de_criar_usuario` e ponha o seu e-mail na tabela `emails_permitidos`. Fora a demonstração, só entra quem está nela.
 
-## A versão antiga
+No `.env`, o mínimo são as chaves do Supabase. Sem a do Gemini ele funciona, só que com a mensagem padrão. Cloudflare e Tavily são opcionais.
 
-O app desktop em Python continua no histórico do repositório, na tag `v1-desktop`.
+Os testes rodam com `npm test`.
+
+## Feito com
+
+React, TypeScript, Vite, Tailwind e Three.js na tela. Hono na API, rodando na Vercel. Supabase no banco e no login.
+
+| Pasta | O que tem |
+|---|---|
+| `src/` | As telas. A rua em 3D fica em `src/rua/` |
+| `server/` | A API: busca, nota, IA e envio para o CRM |
+| `supabase/migrations/` | As tabelas e as regras do banco |
+| `tests/` | Os testes |
+
+O programa antigo em Python continua guardado na tag [`v1-desktop`](https://github.com/thesukinho291/LeadRanker/tree/v1-desktop).
+
+Achou um erro? Abre uma [issue](https://github.com/thesukinho291/LeadRanker/issues) que eu olho.
