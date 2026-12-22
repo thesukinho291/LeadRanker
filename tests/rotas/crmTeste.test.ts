@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
 import { criarAutenticar } from '../../server/auth/autenticar'
 import { criarRotasCrmTeste, type DepsCrmTeste, type ModoCrm, type Recebido } from '../../server/rotas/crmTeste'
@@ -7,6 +7,7 @@ import { assinar } from '../../server/webhook/assinatura'
 
 const CONTA = 'c0ffee00-0000-4000-8000-000000000001'
 const OUTRA = 'c0ffee00-0000-4000-8000-000000000002'
+const INEXISTENTE = 'c0ffee00-0000-4000-8000-000000000003'
 const agora = new Date('2026-12-16T15:00:00Z')
 const ts = Math.floor(agora.getTime() / 1000)
 
@@ -17,32 +18,37 @@ const autenticar = criarAutenticar({
 
 function montar(modoInicial: ModoCrm = 'aceitar', aleatorio = 0.9) {
   let modo = modoInicial
-  const registros: Array<Omit<Recebido, 'id' | 'recebido_em'>> = []
+  let relogio = agora
+  const registros: Array<Omit<Recebido, 'id'> & { conta: string }> = []
+  const contarSemAssinatura = vi.fn(async (conta: string, desde: string) =>
+    registros.filter((r) => r.conta === conta && !r.assinatura_ok && r.recebido_em >= desde).length,
+  )
   const esperas: number[] = []
   const deps: DepsCrmTeste = {
     autenticar,
     banco: {
-      segredoDaConta: async (conta) => (conta === CONTA ? 'seg' : null),
+      segredoDaConta: async (conta) => ([CONTA, OUTRA].includes(conta.toLowerCase()) ? 'seg' : null),
       modo: async () => modo,
       salvarModo: async (_conta, m) => {
         modo = m
       },
       jaAceito: async (_conta, chave) =>
         registros.some((r) => r.idempotency_key === chave && (r.status_respondido ?? 0) >= 200 && (r.status_respondido ?? 0) < 300),
-      registrar: async (_conta, linha) => {
-        registros.push(linha)
+      contarSemAssinatura,
+      registrar: async (conta, linha) => {
+        registros.push({ ...linha, conta, recebido_em: relogio.toISOString() })
       },
-      recebidos: async () => registros.map((r, i) => ({ ...r, id: i + 1, recebido_em: agora.toISOString() })),
+      recebidos: async () => registros.map(({ conta: _conta, ...r }, i) => ({ ...r, id: i + 1 })),
     },
     esperar: async (ms) => {
       esperas.push(ms)
     },
     aleatorio: () => aleatorio,
-    agora: () => agora,
+    agora: () => relogio,
   }
   const app = new Hono<Ambiente>()
   app.route('/crm-teste', criarRotasCrmTeste(deps))
-  return { app, registros, esperas, mudarModo: (m: ModoCrm) => (modo = m) }
+  return { app, registros, esperas, contarSemAssinatura, mudarModo: (m: ModoCrm) => (modo = m), mudarHora: (data: Date) => (relogio = data) }
 }
 
 type Envio = { chave?: string; segredo?: string; corpo?: string; conta?: string; evento?: string }
@@ -118,8 +124,35 @@ describe('POST /crm-teste/:conta/webhook', () => {
   })
 
   it('conta que não existe: 404', async () => {
-    expect((await webhook(montar().app, { conta: OUTRA })).status).toBe(404)
+    expect((await webhook(montar().app, { conta: INEXISTENTE })).status).toBe(404)
     expect((await webhook(montar().app, { conta: 'nao-e-id' })).status).toBe(404)
+  })
+
+  it('limita a 20 registros sem assinatura na última hora por conta', async () => {
+    const { app, registros, mudarHora } = montar()
+    const semAssinatura = { segredo: 'outro' }
+    expect((await webhook(app)).status).toBe(200)
+    const respostas = await Promise.all(Array.from({ length: 21 }, (_, i) =>
+      webhook(app, { ...semAssinatura, conta: i % 2 === 0 ? CONTA : CONTA.toUpperCase() }),
+    ))
+    expect(respostas.filter((r) => r.status === 401)).toHaveLength(20)
+    expect(respostas.filter((r) => r.status === 429)).toHaveLength(1)
+    expect(registros.filter((r) => !r.assinatura_ok)).toHaveLength(20)
+    expect((await webhook(app)).status).toBe(200)
+    expect((await webhook(app, { ...semAssinatura, conta: OUTRA })).status).toBe(401)
+    mudarHora(new Date(agora.getTime() + 3_600_001))
+    expect((await webhook(app, semAssinatura)).status).toBe(401)
+  })
+
+  it('se a contagem falhar, não grava sem assinatura e segue aceitando assinatura válida', async () => {
+    const { app, registros, contarSemAssinatura } = montar()
+    contarSemAssinatura.mockRejectedValueOnce(new Error('contagem indisponível'))
+    app.onError((_erro, c) => c.body(null, 500))
+    expect((await webhook(app, { segredo: 'outro' })).status).toBe(500)
+    expect(registros).toHaveLength(0)
+    expect((await webhook(app)).status).toBe(200)
+    expect(contarSemAssinatura).toHaveBeenCalledTimes(1)
+    expect((await webhook(app, { segredo: 'outro' })).status).toBe(401)
   })
 
   it('idempotência: a mesma chave depois de aceita volta como repetida e não é processada de novo', async () => {
