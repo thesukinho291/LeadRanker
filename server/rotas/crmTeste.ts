@@ -35,6 +35,7 @@ export type DepsCrmTeste = {
     modo: (conta: string) => Promise<ModoCrm>
     salvarModo: (conta: string, modo: ModoCrm) => Promise<void>
     jaAceito: (conta: string, chave: string) => Promise<boolean>
+    contarSemAssinatura: (conta: string, desde: string) => Promise<number>
     registrar: (conta: string, linha: NovoRecebido) => Promise<void>
     recebidos: (conta: string) => Promise<Recebido[]>
   }
@@ -70,6 +71,16 @@ const depsPadrao: DepsCrmTeste = {
       if (error) throw error
       return (data ?? []).length > 0
     },
+    contarSemAssinatura: async (conta, desde) => {
+      const { count, error } = await daConta(conta)
+        .select('crm_teste_recebidos', 'id', { count: 'exact' })
+        .eq('assinatura_ok', false)
+        .gte('recebido_em', desde)
+        .limit(1)
+      if (error) throw error
+      if (count === null) throw new Error('Não consegui contar as tentativas sem assinatura.')
+      return count
+    },
     registrar: async (conta, linha) => {
       const { error } = await daConta(conta).insert('crm_teste_recebidos', [linha])
       if (error) throw error
@@ -89,10 +100,14 @@ const depsPadrao: DepsCrmTeste = {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const LIMITE_SEM_ASSINATURA = 20
+const UMA_HORA_MS = 60 * 60 * 1000
 const esquemaModo = z.object({ modo: z.enum(MODOS, { error: 'Use aceitar, erro_500, recusar_422, lento, instavel ou assinatura_401.' }) })
 
 export function criarRotasCrmTeste(deps: DepsCrmTeste = depsPadrao) {
   const rotas = new Hono<Ambiente>()
+  // Na mesma instância, cada conta espera o registro anterior antes de contar de novo.
+  const registrosPendentes = new Map<string, Promise<Response>>()
 
   rotas.get('/modo', deps.autenticar, async (c) => c.json({ modo: await deps.banco.modo(c.get('ownerId')) }))
 
@@ -108,7 +123,7 @@ export function criarRotasCrmTeste(deps: DepsCrmTeste = depsPadrao) {
   rotas.get('/recebidos', deps.autenticar, async (c) => c.json({ recebidos: await deps.banco.recebidos(c.get('ownerId')) }))
 
   rotas.post('/:conta/webhook', async (c) => {
-    const conta = c.req.param('conta')
+    const conta = c.req.param('conta').toLowerCase()
     const segredo = UUID.test(conta) ? await deps.banco.segredoDaConta(conta) : null
     if (segredo === null) return responderErro(c, 404, 'conta_nao_encontrada', 'Não existe CRM de teste para essa conta.')
 
@@ -133,16 +148,37 @@ export function criarRotasCrmTeste(deps: DepsCrmTeste = depsPadrao) {
     const modo = await deps.banco.modo(conta)
 
     const responder = async (status: ContentfulStatusCode, json: object, repetido = false) => {
-      // Sem assinatura válida, qualquer um pode ter mandado: registra a tentativa, mas não o conteúdo.
-      await deps.banco.registrar(conta, {
-        idempotency_key: assinaturaOk ? chave : (chave?.slice(0, 100) ?? null),
-        evento: assinaturaOk ? evento : (evento?.slice(0, 100) ?? null),
-        payload: assinaturaOk ? payload : null,
-        assinatura_ok: assinaturaOk,
-        repetido,
-        status_respondido: status,
-      })
-      return c.json(json, status)
+      const registrar = async () => {
+        // Sem assinatura válida, registra a tentativa, mas não o conteúdo.
+        await deps.banco.registrar(conta, {
+          idempotency_key: assinaturaOk ? chave : (chave?.slice(0, 100) ?? null),
+          evento: assinaturaOk ? evento : (evento?.slice(0, 100) ?? null),
+          payload: assinaturaOk ? payload : null,
+          assinatura_ok: assinaturaOk,
+          repetido,
+          status_respondido: status,
+        })
+        return c.json(json, status)
+      }
+      if (assinaturaOk) return registrar()
+
+      const registrarSemAssinatura = async () => {
+        const desde = new Date(deps.agora().getTime() - UMA_HORA_MS).toISOString()
+        const total = await deps.banco.contarSemAssinatura(conta, desde)
+        if (total >= LIMITE_SEM_ASSINATURA) {
+          return responderErro(c, 429, 'limite_sem_assinatura', 'Limite de tentativas sem assinatura válida na última hora.')
+        }
+        return registrar()
+      }
+
+      const anterior = registrosPendentes.get(conta)
+      const atual = anterior ? anterior.then(registrarSemAssinatura, registrarSemAssinatura) : registrarSemAssinatura()
+      registrosPendentes.set(conta, atual)
+      try {
+        return await atual
+      } finally {
+        if (registrosPendentes.get(conta) === atual) registrosPendentes.delete(conta)
+      }
     }
 
     if (modo === 'assinatura_401') return responder(401, { erro: 'assinatura recusada (modo de teste)' })

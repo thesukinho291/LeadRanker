@@ -16,6 +16,7 @@ export type BancoRotasChaves = {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const LIMITE_CHAVES_ATIVAS = 10
 
 const bancoPadrao: BancoRotasChaves = {
   criar: async (ownerId, linha) => {
@@ -45,12 +46,30 @@ const bancoPadrao: BancoRotasChaves = {
 
 export function criarRotasChaves(deps: { autenticar: MiddlewareHandler<Ambiente>; banco: BancoRotasChaves } = { autenticar: autenticarPadrao, banco: bancoPadrao }) {
   const rotas = new Hono<Ambiente>()
+  // Na mesma instância, cada conta espera a criação anterior antes de checar o limite.
+  const criacoesPendentes = new Map<string, Promise<Response>>()
   rotas.use('*', deps.autenticar)
 
   rotas.post('/', async (c) => {
-    const { chave, prefixo, hash } = gerarChave()
-    const criada = await deps.banco.criar(c.get('ownerId'), { prefixo, hash, anonimo: c.get('anonimo') })
-    return c.json({ id: criada.id, chave, prefixo, criado_em: criada.criado_em }, 201)
+    const conta = c.get('ownerId')
+    const criar = async () => {
+      const chavesAtivas = await deps.banco.listar(conta)
+      if (chavesAtivas.length >= LIMITE_CHAVES_ATIVAS) {
+        return responderErro(c, 409, 'limite_chaves_ativas', 'Revogue uma chave de API antes de criar outra.')
+      }
+      const { chave, prefixo, hash } = gerarChave()
+      const criada = await deps.banco.criar(conta, { prefixo, hash, anonimo: c.get('anonimo') })
+      return c.json({ id: criada.id, chave, prefixo, criado_em: criada.criado_em }, 201)
+    }
+
+    const anterior = criacoesPendentes.get(conta)
+    const atual = anterior ? anterior.then(criar, criar) : criar()
+    criacoesPendentes.set(conta, atual)
+    try {
+      return await atual
+    } finally {
+      if (criacoesPendentes.get(conta) === atual) criacoesPendentes.delete(conta)
+    }
   })
 
   rotas.get('/', async (c) => c.json({ chaves: await deps.banco.listar(c.get('ownerId')) }))

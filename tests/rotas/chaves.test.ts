@@ -66,6 +66,19 @@ describe('/chaves', () => {
     expect(Object.keys(chaves[0]).sort()).toEqual(['criado_em', 'id', 'prefixo', 'ultimo_uso_em'])
   })
 
+  it('limita a dez chaves ativas por conta e libera vaga ao revogar', async () => {
+    const { app, linhas } = montar()
+    const criar = (headers = comoDono) => app.request('/chaves', { method: 'POST', headers })
+    const respostas = await Promise.all(Array.from({ length: 11 }, () => criar()))
+    expect(respostas.filter((r) => r.status === 201)).toHaveLength(10)
+    const bloqueada = respostas.find((r) => r.status === 409)
+    expect((await bloqueada?.json()).erro.mensagem).toMatch(/revogue/i)
+    expect(linhas).toHaveLength(10)
+    expect((await criar({ Authorization: 'Bearer visitante' })).status).toBe(201)
+    expect((await app.request('/chaves/k1', { method: 'DELETE', headers: comoDono })).status).toBe(204)
+    expect((await criar()).status).toBe(201)
+  })
+
   it('DELETE revoga (204) e a chave some da lista', async () => {
     const { app } = montar()
     await app.request('/chaves', { method: 'POST', headers: comoDono })
