@@ -3,15 +3,16 @@ import type {Camera,Scene} from 'three'
 import {criarRua} from '../../src/rua/cena'
 import type {CenaDaRua,LojaDaRua} from '../../src/rua/contrato'
 
-let mundo:Scene,olho:Camera
+let mundo:Scene,olho:Camera,pontos=0,branco=true
 vi.mock('three',async importar=>{
   const three=await importar<typeof import('three')>()
   return {...three,WebGLRenderer:class {
     shadowMap={}
     info={render:{calls:0,triangles:0}}
-    setPixelRatio(){}
-    setSize(){}
-    render(s:Scene,c:Camera){mundo=s;olho=c}
+    getContext(){return {readPixels(){}}}
+    setPixelRatio(p:number){pontos=p}
+    setSize(){branco=true}
+    render(s:Scene,c:Camera){mundo=s;olho=c;branco=false}
   }}
 })
 vi.mock('../../src/cena/luz',async()=>{
@@ -19,6 +20,8 @@ vi.mock('../../src/cena/luz',async()=>{
   return {luz:()=>({sol:new T.DirectionalLight(),ceu:new T.HemisphereLight(),piso:{},restaurar(){}})}
 })
 
+// Quem monta também desmonta: um relógio esquecido dispararia depois do teste.
+const desmontar:(()=>void)[]=[]
 function bancada(){
   const ctx=new Proxy({createLinearGradient:()=>({addColorStop(){}})},{
     get:(alvo,k)=>Reflect.get(alvo,k)??(()=>{}),
@@ -39,7 +42,12 @@ function bancada(){
     observe(){}
     disconnect(){}
   })
-  vi.stubGlobal('ResizeObserver',class {observe(){} disconnect(){}})
+  let mudarTamanho=()=>{}
+  vi.stubGlobal('ResizeObserver',class {
+    constructor(fn:()=>void){mudarTamanho=fn}
+    observe(){}
+    disconnect(){}
+  })
   const pai={append(){}} as unknown as HTMLElement
   const tela=Object.assign(new EventTarget(),{
     clientWidth:390,clientHeight:390,parentElement:pai,remove(){},setPointerCapture(){},
@@ -63,11 +71,18 @@ function bancada(){
   function toque(tipo:string,x:number){
     tela.dispatchEvent(Object.assign(new Event(tipo),{isPrimary:true,button:0,clientX:x,clientY:190,pointerId:1}))
   }
-  return {rua,ver:(v:boolean)=>ver(v),esperar,mudar,exibir,selecionar,toque,tela,doc,
-    montar:()=>rua.montar(pai,exibir)}
+  return {rua,mudarTamanho:()=>mudarTamanho(),ver:(v:boolean)=>ver(v),esperar,mudar,exibir,selecionar,toque,tela,doc,
+    montar(){
+      const soltar=rua.montar(pai,exibir)
+      desmontar.push(soltar)
+      return soltar
+    }}
 }
 
-afterEach(()=>vi.unstubAllGlobals())
+afterEach(()=>{
+  desmontar.splice(0).forEach(soltar=>soltar())
+  vi.unstubAllGlobals()
+})
 const lojas:LojaDaRua[]=Array.from({length:50},(_,i)=>({
   id:String(i),nome:'Exemplo '+i,ramo:'padaria',temperatura:'bom',nota:65,
 }))
@@ -147,13 +162,46 @@ it('pausa fora da vista, na aba oculta e ao perder o contexto',()=>{
   expect(b.rua.info().modo).toBe('cena')
 })
 
-it('reduz resolução antes de desligar o 3D em dois períodos lentos',()=>{
+it('reduz a nitidez aos poucos antes de desligar o 3D',()=>{
   const b=bancada()
   b.montar()
   b.mudar(busca)
   b.ver(true)
-  b.esperar(31,40)
+  b.esperar(1)
+  expect(pontos).toBe(2)
+  b.esperar(40,40)
+  expect(pontos).toBe(.9)
   expect(b.rua.info().modo).toBe('cena')
-  b.esperar(30,40)
+  b.esperar(40,40)
   expect(b.rua.info()).toMatchObject({modo:'desenho',desenhando:false})
+})
+
+it('uma travada não embaça a rua, e um aperto passageiro não a deixa embaçada',()=>{
+  const b=bancada()
+  b.montar()
+  b.mudar(busca)
+  b.ver(true)
+  b.esperar(20)
+  b.esperar(1,1100)
+  b.esperar(40)
+  expect(pontos).toBe(2)
+  b.esperar(24,40)
+  expect(pontos).toBeLessThan(2)
+  b.esperar(90)
+  expect(pontos).toBe(2)
+})
+
+it('não pisca em branco quando a tela muda de tamanho ou de nitidez',()=>{
+  const b=bancada()
+  b.montar()
+  b.mudar(busca)
+  b.ver(true)
+  b.esperar(3)
+  Object.assign(b.tela,{clientWidth:800})
+  b.mudarTamanho()
+  expect(branco).toBe(false)
+  for(let i=0;i<30;i++){
+    b.esperar(1,40)
+    expect(branco).toBe(false)
+  }
 })

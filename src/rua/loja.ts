@@ -74,7 +74,7 @@ function letreiro(g:T.Group,nome:string,w:number,h:number,tinta:string,italico:b
   m.userData.pintar=()=>{
     fundo()
     const texto=linhas(nome)
-    const alto=tela.height
+    const alto=m.userData.alto as number
     ctx.save()
     ctx.translate(256,alto/2)
     ctx.rotate(-.012)
@@ -117,6 +117,7 @@ function texturaAco(){
   ctx.fillRect(249,483,14,24)
   const map=new T.CanvasTexture(tela)
   map.colorSpace=T.SRGBColorSpace
+  map.anisotropy=8
   return map
 }
 

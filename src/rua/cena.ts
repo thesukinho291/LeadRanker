@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {luz} from '../cena/luz'
+import {criarNitidez,custoDoQuadro} from '../cena/nitidez'
 import {chao,hatch,ponta,poste} from './bairro'
 import type {LojaDaRua,PropsRua} from './contrato'
 import {criarLoja,liberar} from './loja'
@@ -16,7 +17,7 @@ const dia=new T.Color(0xffe6c4),lua=new T.Color(0x94baff)
 const olhar=.15
 
 export function criarRua(canvas:HTMLCanvasElement,leve:boolean){
-  const r=new T.WebGLRenderer({canvas,alpha:true,antialias:!leve})
+  const r=new T.WebGLRenderer({canvas,alpha:true,antialias:true})
   const mundo=new T.Scene(),camera=new T.PerspectiveCamera(28,1,.05,100)
   const estudo=luz(mundo,r)
   const {sol,ceu}=estudo
@@ -48,7 +49,8 @@ export function criarRua(canvas:HTMLCanvasElement,leve:boolean){
   let noite=0,de=0,meta=0,troca=antigo
   let pedido=0,anterior=0,visivel=false,perdeu=false,lento=false,pronto=false
   let avisar=(ativo:boolean)=>{void ativo}
-  let limite=leve?1.5:2,soma=0,amostras=0
+  const nitidez=criarNitidez(leve)
+  let medida=false
   let largura=0,altura=0,mouse=0,inclinacao=0,guinada=0
   let dedo:{id:number,x:number,origem:number,moveu:boolean}|undefined
   let conferencia:ReturnType<typeof setTimeout>|undefined
@@ -66,12 +68,20 @@ export function criarRua(canvas:HTMLCanvasElement,leve:boolean){
     largura=canvas.clientWidth
     altura=canvas.clientHeight
     if(!largura || !altura) return pausar()
-    r.setPixelRatio(Math.min(limite,devicePixelRatio))
+    r.setPixelRatio(nitidez.pontos(largura,altura,devicePixelRatio))
     r.setSize(largura,altura,false)
     camera.aspect=largura/altura
     camera.updateProjectionMatrix()
     r.shadowMap.needsUpdate=true
+    // Trocar o tamanho apaga a tela: desenha na hora para não piscar em branco.
+    if(pronto && props){
+      enquadrar(quadro(largura,altura,props.enquadramento==='ficha'),0)
+      r.render(mundo,camera)
+    }
     pedir()
+  }
+  function afinar(){
+    for(let i=0;i<3 && nitidez.mediu(custoDoQuadro(r,mundo,camera));i++) redimensionar()
   }
 
   function atualizar(nova:PropsRua,escuro:boolean){
@@ -264,22 +274,19 @@ export function criarRua(canvas:HTMLCanvasElement,leve:boolean){
     r.render(mundo,camera)
     if(!pronto){
       pronto=true
+      if(!medida) afinar()
+      medida=true
       avisar(true)
     }
     if(intervalo>0){
-      soma+=intervalo
-      if(++amostras===30){
-        if(soma>34*30){
-          if(limite<=.9){
-            lento=true
-            avisar(false)
-            return pausar()
-          }
-          limite=.9
-          redimensionar()
-        }
-        soma=amostras=0
+      const aviso=nitidez.passou(intervalo)
+      if(aviso==='desistir'){
+        lento=true
+        avisar(false)
+        return pausar()
       }
+      if(aviso==='medir') afinar()
+      if(aviso==='mudou') redimensionar()
     }
     if(anima.some(Boolean)) pedir()
     anterior=pedido?agora:0

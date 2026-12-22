@@ -7,9 +7,10 @@ import {anoitecer} from './noite'
 import {luz} from './luz'
 import {camera} from './camera'
 import {cartaz} from './texturas'
+import {criarNitidez, custoDoQuadro} from './nitidez'
 
 export function criarCena(canvas:HTMLCanvasElement, {noite=false, leve=false, pronto=()=>{}, lento=()=>{}}={}){
-  const r=new T.WebGLRenderer({canvas, alpha:true, antialias:!leve}), s=new T.Scene(), c=new T.PerspectiveCamera(44, 1, .1, 180)
+  const r=new T.WebGLRenderer({canvas, alpha:true, antialias:true}), s=new T.Scene(), c=new T.PerspectiveCamera(44, 1, .1, 180)
   r.shadowMap.enabled=true
   r.shadowMap.type=T.PCFShadowMap
   // A maquete não se mexe: a sombra só é refeita quando as plaquinhas aparecem.
@@ -27,7 +28,8 @@ export function criarCena(canvas:HTMLCanvasElement, {noite=false, leve=false, pr
   let p=0, meta=0, id=0, ativo=!leve, perda=false, fim=false
   const mascara=canvas.style.maskImage
   const reduz=matchMedia('(prefers-reduced-motion: reduce)')
-  let limite=leve?1.5:2, primeiro=true, anterior=0, soma=0, amostras=0
+  const nitidez=criarNitidez(leve)
+  let primeiro=true, anterior=0
   function visibilidade(){
     anterior=0
     if(document.hidden){
@@ -65,30 +67,33 @@ export function criarCena(canvas:HTMLCanvasElement, {noite=false, leve=false, pr
     r.render(s, c)
     if(primeiro){
       primeiro=false
+      afinar()
       pronto()
     }
     if(p!==meta)pedir()
     // Medir apenas intervalos entre desenhos consecutivos, sem contar pausas.
-    if(leve&&anterior){
-      soma+=agora-anterior
-      if(++amostras===30){
-        const devagar=soma/amostras>40
-        soma=amostras=0
-        if(devagar){
-          if(limite===1)return lento()
-          limite=.9
-          redimensionar()
-        }
-      }
+    if(anterior){
+      const aviso=nitidez.passou(agora-anterior)
+      if(aviso==='desistir')return lento()
+      if(aviso==='medir')afinar()
+      if(aviso==='mudou')redimensionar()
     }
     anterior=id?agora:0
+  }
+  function afinar(){
+    for(let i=0;i<3&&nitidez.mediu(custoDoQuadro(r, s, c));i++)redimensionar()
   }
   function redimensionar(){
     const w=canvas.clientWidth, h=canvas.clientHeight
     if(!w||!h)return
-    r.setPixelRatio(Math.min(limite, devicePixelRatio))
+    r.setPixelRatio(nitidez.pontos(w, h, devicePixelRatio))
     r.setSize(w, h, false)
     c.aspect=w/h
+    // Trocar o tamanho apaga a tela: desenha na hora para não piscar em branco.
+    if(!primeiro&&!perda){
+      camera(c, p, leve)
+      r.render(s, c)
+    }
     pedir()
   }
   const ro=new ResizeObserver(redimensionar), io=new IntersectionObserver(([e])=>{

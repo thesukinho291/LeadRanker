@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {calcada} from './calcada'
 import {grao, grupo, creme, ferro, vidro, type Kit} from './formas'
 
 export function rua({raiz, b, fio}:Kit){
@@ -21,11 +22,13 @@ export function rua({raiz, b, fio}:Kit){
   contato(raiz, 0, -.53, .004, 4.2, 1.3, .62)
   for(const lado of [-1, 1])contato(raiz, lado*3.77, -1.77, .004, 5, .65, .58, lado*Math.PI/4)
   base('Calçada',[[-7.5, -6],[7.5, -6],[7.5, -3],[2.5, 2],[-2.5, 2],[-7.5, -3]], -.18, .13, 0x5c6168)
-  for(let j=0;j<49;j++)for(let k=-46;k<=46;k++){
-    const z=1.91-j*.16, x=k*.16
-    if(Math.abs(x)+z>4.35||Math.abs(x)+z<1.84)continue
-    b(raiz, Math.cos(6*z+1.8*Math.sin(x*3))>.42?0x41403b:(j+k)%3?0xd9d2bf:0xc8bfa9, x, -.015, z, .152, .03, .152)
-  }
+  const mapa=calcada(14, 7)
+  mapa.repeat.set(3/(2*Math.PI), 6/(2*Math.PI))
+  const passeio=new T.Mesh(new T.ShapeGeometry(new T.Shape([[-2.36, 1.99],[2.36, 1.99],[7.44, -3.09],[7.44, -5.6],[0, 1.84],[-7.44, -5.6],[-7.44, -3.09]].map(([x, z])=>new T.Vector2(x, -z)))), new T.MeshStandardMaterial({roughness:.82, map:mapa}))
+  passeio.name='Pedras'
+  passeio.rotation.x=-Math.PI/2
+  passeio.receiveShadow=true
+  raiz.add(passeio)
   for(const s of [-1, 1]){
     const g=grupo(raiz,'Meio-fio', 2.5*s, 0, 2, s*Math.PI/4)
     for(let j=0;j<14;j++)b(g, 0xaea99e, s*(.25+j*.5), -.09, .04, .49, .18, .17,'borda')

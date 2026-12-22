@@ -3,12 +3,15 @@ import '@fontsource-variable/archivo/wdth.css'
 
 export function placa(p:T.Object3D, x:number, y:number, z:number, w:number, h:number, fundo:string, tinta:string, texto:string, sub=''){
   const canvas=document.createElement('canvas')
-  canvas.width=512
-  canvas.height=Math.round(512*h/w)
-  const ctx=canvas.getContext('2d')!, H=canvas.height
+  // Letreiro grande ocupa quase meia tela: ganha o dobro de pontos. As contas seguem em 512.
+  const fino=w>2?2:1, H=Math.round(512*h/w)
+  canvas.width=512*fino
+  canvas.height=H*fino
+  const ctx=canvas.getContext('2d')!
+  ctx.scale(fino, fino)
   const map=new T.CanvasTexture(canvas)
   map.colorSpace=T.SRGBColorSpace
-  map.anisotropy=4
+  map.anisotropy=16
   function pintar(t=texto){
     ctx.clearRect(0, 0, 512, H)
     if(/^\d+$/.test(texto)){
@@ -23,6 +26,7 @@ export function placa(p:T.Object3D, x:number, y:number, z:number, w:number, h:nu
       ctx.stroke()
       ctx.fillStyle='#fff1b8'
       for(let j=0;j<48;j++)ctx.fillRect(28+j*37%450, j%2?12:H-15, j%9+1, 3)
+      ctx.save()
       ctx.translate(256, H*.53)
       ctx.rotate(-.032)
       ctx.fillStyle=tinta
@@ -30,7 +34,7 @@ export function placa(p:T.Object3D, x:number, y:number, z:number, w:number, h:nu
       ctx.textAlign='center'
       ctx.textBaseline='middle'
       ctx.fillText(t, 0, 0, 446)
-      ctx.resetTransform()
+      ctx.restore()
       map.needsUpdate=true
       return
     }
@@ -64,6 +68,7 @@ export function placa(p:T.Object3D, x:number, y:number, z:number, w:number, h:nu
   m.name=texto
   p.add(m)
   m.userData.pintar=pintar
+  m.userData.alto=H
   return m
 }
 

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {calcada} from '../cena/calcada'
 import {creme,ferro,grao,oficina,verde,vidro} from '../cena/formas'
 import {placa} from '../cena/texturas'
 
@@ -6,20 +7,12 @@ export function chao(){
   const {raiz:g,b,fechar}=oficina()
   g.name='Calçada portuguesa'
   // Um trecho de 45 m. O padrão se repete a cada 3 m.
-  const pedras=new T.InstancedMesh(new T.PlaneGeometry(.147,.147).rotateX(-Math.PI/2),
-    new T.MeshStandardMaterial({roughness:.89}),300*12)
+  const mapa=calcada(20,9)
+  mapa.repeat.set(15,1.8/1.31)
+  const pedras=new T.Mesh(new T.PlaneGeometry(45,1.8).rotateX(-Math.PI/2),new T.MeshStandardMaterial({roughness:.89,map:mapa}))
   pedras.name='Pedras'
+  pedras.position.z=.9
   pedras.receiveShadow=true
-  const matriz=new T.Matrix4()
-  for(let i=-150;i<150;i++){
-    for(let j=0;j<12;j++){
-      const onda=Math.cos(j*.72+1.65*Math.sin(i*Math.PI/10))
-      const tinta=onda>.42?0x403e39:(i+j)%3?0xd9d2bf:0xc8bfa9
-      const indice=(i+150)*12+j
-      pedras.setMatrixAt(indice,matriz.makeTranslation((i+.5)*.15,0,(j+.5)*.15))
-      pedras.setColorAt(indice,new T.Color(tinta))
-    }
-  }
   g.add(pedras)
   for(let i=-38;i<38;i++) b(g,0xbdb8ac,(i+.5)*.6,-.09,1.88,.593,.18,.18)
   b(g,0x676561,0,-.11,.88,45,.16,1.85)

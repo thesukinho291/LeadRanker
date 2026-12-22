@@ -39,10 +39,15 @@ export function oficina(){
     bloco:new T.BoxGeometry(),
     borda:new RoundedBoxGeometry(1, 1, 1, 1, .1),
     rolo:new T.CylinderGeometry(.5, .5, 1, 12),
+    roloGrande:new T.CylinderGeometry(.5, .5, 1, 36),
     bola:new T.SphereGeometry(.5, 10, 6),
+    bolaGrande:new T.SphereGeometry(.5, 24, 16),
     telha:new T.CylinderGeometry(.44, .5, 1, 6, 1, true, Math.PI/2, Math.PI)
   }
   function b(p:T.Object3D, c:number, x:number, y:number, z:number, w:number, h:number, d:number, t:keyof typeof formas='bloco', lote=''){
+    // Roda, caixa-d'água e alfinete de perto: com poucos lados, o contorno fica quinado.
+    if(t==='rolo'&&w>.3)t='roloGrande'
+    if(t==='bola'&&w>.5)t='bolaGrande'
     const m=new T.Mesh(formas[t], temporario)
     m.position.set(x, y, z)
     m.scale.set(w, h, d)
