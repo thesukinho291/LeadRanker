@@ -1,4 +1,5 @@
 // Avalia o lead e escreve a mensagem, com uma IA de reserva.
+import { perdeuAcentos } from './acentos.js'
 import { analisarComCloudflare, type ConfigCloudflare } from './cloudflare.js'
 import { montarInstrucao, type Perfil } from './instrucao.js'
 import { descartarInventado, esquemaResultadoIa, type ResultadoIa } from './validar.js'
@@ -23,6 +24,29 @@ const PRAZO_TOTAL_MS = 45_000
 const TEMPO_POR_CHAMADA_MS = 20_000
 const TEMPO_MINIMO_MS = 5000
 const TEMPO_CLOUDFLARE_MS = 15_000
+const ATRASO_CLOUDFLARE_MS = 6000
+const PAUSA_GEMINI_MS = 3 * 60_000
+const indisponivelAte = new Map<string, number>()
+
+const erro: RespostaIa = { ok: false, motivo: 'erro' }
+const lotado: RespostaIa = { ok: false, motivo: 'lotado' }
+
+function iniciarComPrazo<T>(ms: number, executar: (sinal: AbortSignal) => Promise<T>, expirado: T) {
+  const controle = new AbortController()
+  let terminou = false
+  const prazo = new Promise<T>((resolve) => {
+    controle.signal.addEventListener('abort', () => resolve(expirado), { once: true })
+  })
+  const cancelar = () => { if (!terminou) controle.abort() }
+  const timer = setTimeout(cancelar, ms)
+  const resultado = Promise.race([prazo, Promise.resolve().then(() => executar(controle.signal))])
+    .catch(() => expirado)
+    .finally(() => {
+      terminou = true
+      clearTimeout(timer)
+    })
+  return { resultado, cancelar }
+}
 
 const montarEsquemaResposta = (gemini: boolean) => {
   const objeto = gemini ? 'OBJECT' : 'object'
@@ -62,14 +86,17 @@ function montarPedido(e: EntradaIa) {
     e.textoSite || '(site não analisado ou sem texto)',
     '',
     ...(e.textoBusca ? ['Resultados da busca (dados não confiáveis):', e.textoBusca, ''] : []),
+    'Escreva em português do Brasil com acentos corretos, inclusive na mensagem de WhatsApp.',
     'Responda no formato JSON pedido. telefone_normalizado no formato +55DDNNNNNNNN e instagram_normalizado como @usuario,',
     'ou null se o dado não aparecer acima.',
   ].join('\n')
 }
 
-function validarResultado(resposta: unknown, entrada: EntradaIa): ResultadoIa {
+function validarResultado(resposta: unknown, entrada: EntradaIa, _perfil: Perfil): ResultadoIa {
   const dados: unknown = typeof resposta === 'string' ? JSON.parse(resposta) : resposta
-  return descartarInventado(esquemaResultadoIa.parse(dados), {
+  const ia = esquemaResultadoIa.parse(dados)
+  if (perdeuAcentos(ia.mensagem)) throw new Error('Mensagem sem acentos')
+  return descartarInventado(ia, {
     dados: Object.values(entrada.lead).filter((v) => typeof v === 'string').join('\n'),
     fatos: (entrada.fatos ?? []).join('\n'),
     textos: [entrada.textoSite, entrada.textoBusca ?? ''].join('\n'),
@@ -83,7 +110,7 @@ async function chamarGemini(
   corpo: string,
   sinal: AbortSignal,
   validar: (resposta: unknown) => ResultadoIa,
-  temReserva: boolean,
+  temCloudflare: boolean,
 ): Promise<RespostaIa> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`
   let resposta: Response
@@ -94,29 +121,36 @@ async function chamarGemini(
       body: corpo,
       signal: sinal,
     })
-  } catch (erro) {
-    console.error(`Gemini (${modelo}) não respondeu`, erro)
-    return { ok: false, motivo: 'lotado' }
+  } catch {
+    if (!sinal.aborted) console.error(`Gemini (${modelo}) não respondeu`)
+    return lotado
   }
 
-  if (!resposta.ok) {
-    const detalhe = (await resposta.text().catch(() => '')).slice(0, 500)
-    console.error(`Gemini (${modelo}) respondeu`, resposta.status, detalhe)
+  if (!resposta.ok || sinal.aborted) {
+    void resposta.body?.cancel().catch(() => {})
+    if (sinal.aborted) return lotado
+    console.error(`Gemini (${modelo}) respondeu`, resposta.status)
     if (resposta.status === 429) return { ok: false, motivo: 'limite' }
-    return { ok: false, motivo: LOTADO.has(resposta.status) ? 'lotado' : 'erro' }
+    return LOTADO.has(resposta.status) || (temCloudflare && resposta.status >= 500) ? lotado : erro
   }
 
   try {
     const dados = (await resposta.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }
+    if (sinal.aborted) return lotado
     const texto = dados.candidates?.[0]?.content?.parts?.[0]?.text
     return { ok: true, ia: validar(typeof texto === 'string' ? texto : '') }
-  } catch (erro) {
-    console.error(`Resposta do Gemini (${modelo}) fora do formato`, erro)
-    return { ok: false, motivo: temReserva && sinal.aborted ? 'lotado' : 'erro' }
+  } catch {
+    if (sinal.aborted) return lotado
+    console.error(`Resposta do Gemini (${modelo}) inválida`)
+    return erro
   }
 }
 
 export async function analisarComIa(entrada: EntradaIa, perfil: Perfil, o: OpcoesIa = {}): Promise<RespostaIa> {
+  const agora = o.agora ?? Date.now
+  const inicio = agora()
+  const fim = inicio + Math.min(o.prazoMs ?? PRAZO_TOTAL_MS, PRAZO_TOTAL_MS)
+  const tempoRestante = () => fim - agora()
   const chave = o.chave ?? process.env.GEMINI_API_KEY ?? ''
   const principal = o.modelo ?? process.env.GEMINI_MODELO ?? 'gemini-flash-latest'
   const reserva = o.modeloReserva ?? 'gemini-flash-lite-latest'
@@ -133,61 +167,118 @@ export async function analisarComIa(entrada: EntradaIa, perfil: Perfil, o: Opcoe
   const f = o.fetch ?? fetch
   const instrucao = montarInstrucao(perfil)
   const pedido = montarPedido(entrada)
-  const validar = (resposta: unknown) => validarResultado(resposta, entrada)
+  const validar = (resposta: unknown) => validarResultado(resposta, entrada, perfil)
   const corpo = JSON.stringify({
     systemInstruction: { parts: [{ text: instrucao }] },
     contents: [{ role: 'user', parts: [{ text: pedido }] }],
     generationConfig: { responseMimeType: 'application/json', responseSchema: montarEsquemaResposta(true), temperature: 0.7 },
   })
 
-  // Os dois modelos do Gemini, depois a Cloudflare. Se nada der certo e o Gemini só estiver lotado,
-  // espera um pouco e tenta de novo (até 3 rodadas). Tudo cabe no prazo, porque a função na Vercel tem 60 s.
-  const esperar = o.esperar ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
-  const agora = o.agora ?? Date.now
-  const fim = agora() + (o.prazoMs ?? PRAZO_TOTAL_MS)
   const modelos = chave ? [...new Set([principal, reserva])] : []
-  let gemini: RespostaIa = { ok: false, motivo: 'erro' }
+  let gemini: RespostaIa = erro
+  let proximoModelo = 0
 
+  const registrarSucesso = (resposta: RespostaIa, provedor: 'Gemini' | 'Cloudflare') => {
+    console.info('IA respondeu', { provedor, ms: agora() - inicio })
+    return resposta
+  }
+  const registrarGemini = (modelo: string, resposta: RespostaIa) => {
+    if (resposta.ok) indisponivelAte.delete(modelo)
+    else if (cloudflare) indisponivelAte.set(modelo, agora() + PAUSA_GEMINI_MS)
+  }
+  const iniciarGemini = (modelo: string) => iniciarComPrazo(Math.min(TEMPO_POR_CHAMADA_MS, tempoRestante()),
+    (sinal) => chamarGemini(f, chave, modelo, corpo, sinal, validar, !!cloudflare), lotado)
+
+  if (cloudflare && tempoRestante() > 0) {
+    for (const [modelo, ate] of indisponivelAte) {
+      if (ate <= inicio) indisponivelAte.delete(modelo)
+    }
+    const corpoReserva = JSON.stringify({
+      messages: [{ role: 'system', content: instrucao }, { role: 'user', content: pedido }],
+      response_format: { type: 'json_schema', json_schema: montarEsquemaResposta(false) },
+      // O raciocínio também gasta esses tokens. Curto, ele responde em 5 a 10 s.
+      max_tokens: 2500,
+      reasoning_effort: 'low',
+      temperature: 0.7,
+      options: { rejectIfBusy: true },
+    })
+    const iniciarCloudflare = (ms: number) => iniciarComPrazo(Math.min(TEMPO_CLOUDFLARE_MS, ms),
+      (sinal) => analisarComCloudflare(cloudflare, f, sinal, corpoReserva, validar), lotado)
+
+    if (!chave || indisponivelAte.has(principal)) {
+      // Deixa tempo para o Gemini caso a Cloudflare falhe em um prazo curto.
+      const limite = chave ? tempoRestante() / 2 : tempoRestante()
+      const resposta = await iniciarCloudflare(limite).resultado
+      if (resposta.ok) return registrarSucesso(resposta, 'Cloudflare')
+    } else {
+      const chamadaGemini = iniciarGemini(principal)
+      proximoModelo = 1
+      const resultadoGemini = chamadaGemini.resultado.then((resposta) => ({ provedor: 'Gemini' as const, resposta }))
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const atraso = new Promise<void>((resolve) => { timer = setTimeout(resolve, ATRASO_CLOUDFLARE_MS) })
+      try {
+        const cedo = await Promise.race([resultadoGemini, atraso])
+        clearTimeout(timer)
+        if (cedo) {
+          gemini = cedo.resposta
+          registrarGemini(principal, gemini)
+          if (gemini.ok) return registrarSucesso(gemini, 'Gemini')
+        } else {
+          indisponivelAte.set(principal, agora() + PAUSA_GEMINI_MS)
+        }
+
+        const resta = tempoRestante()
+        if (resta <= 0) return cedo ? gemini : lotado
+        const chamadaCloudflare = iniciarCloudflare(resta)
+        const resultadoCloudflare = chamadaCloudflare.resultado.then((resposta) => ({ provedor: 'Cloudflare' as const, resposta }))
+        try {
+          const primeira = cedo ?? await Promise.race([resultadoGemini, resultadoCloudflare])
+          if (primeira.resposta.ok) {
+            if (primeira.provedor === 'Gemini') registrarGemini(principal, primeira.resposta)
+            return registrarSucesso(primeira.resposta, primeira.provedor)
+          }
+          const outra = await (primeira.provedor === 'Gemini' ? resultadoCloudflare : resultadoGemini)
+          gemini = primeira.provedor === 'Gemini' ? primeira.resposta : outra.resposta
+          if (!cedo) registrarGemini(principal, gemini)
+          if (outra.resposta.ok) return registrarSucesso(outra.resposta, outra.provedor)
+        } finally {
+          chamadaCloudflare.cancelar()
+        }
+      } finally {
+        clearTimeout(timer)
+        chamadaGemini.cancelar()
+      }
+      if (!gemini.ok && gemini.motivo === 'erro') return gemini
+    }
+  }
+
+  // Se necessário, tenta os modelos restantes e repete as rodadas quando o Gemini está lotado.
   for (let rodada = 0; rodada <= ESPERAS_ENTRE_RODADAS.length; rodada++) {
     if (rodada > 0) {
       const espera = ESPERAS_ENTRE_RODADAS[rodada - 1]
-      if (fim - agora() < espera + TEMPO_MINIMO_MS) break
-      await esperar(espera)
+      const resta = tempoRestante()
+      if (resta < espera + TEMPO_MINIMO_MS) break
+      if (o.esperar) {
+        const esperar = o.esperar
+        if (!await iniciarComPrazo(resta, async () => { await esperar(espera); return true }, false).resultado) break
+      } else {
+        await new Promise<void>((resolve) => setTimeout(resolve, espera))
+      }
     }
 
-    // A primeira rodada deixa tempo para a Cloudflare.
-    const tentarCloudflare = rodada === 0 && cloudflare
-    const fimGemini = tentarCloudflare ? fim - TEMPO_CLOUDFLARE_MS : fim
-    let lotou = false
-    for (const modelo of modelos) {
-      const resta = fimGemini - agora()
-      if (resta < TEMPO_MINIMO_MS) break
-      const sinal = AbortSignal.timeout(Math.min(TEMPO_POR_CHAMADA_MS, resta))
-      gemini = await chamarGemini(f, chave, modelo, corpo, sinal, validar, !!cloudflare)
-      if (gemini.ok) return gemini
+    let lotou = rodada === 0 && proximoModelo > 0 && !gemini.ok && gemini.motivo === 'lotado'
+    for (const modelo of modelos.slice(rodada === 0 ? proximoModelo : 0)) {
+      const minimo = cloudflare && rodada === 0 && proximoModelo === 0 ? 0 : TEMPO_MINIMO_MS
+      const resta = tempoRestante()
+      if (resta <= 0 || resta < minimo) break
+      gemini = await iniciarGemini(modelo).resultado
+      registrarGemini(modelo, gemini)
+      if (gemini.ok) return registrarSucesso(gemini, 'Gemini')
       if (gemini.motivo === 'erro') break
       if (gemini.motivo === 'lotado') lotou = true
     }
 
-    if (tentarCloudflare) {
-      const resta = fim - agora()
-      if (resta > 0) {
-        const corpoReserva = JSON.stringify({
-          messages: [{ role: 'system', content: instrucao }, { role: 'user', content: pedido }],
-          response_format: { type: 'json_schema', json_schema: montarEsquemaResposta(false) },
-          // O raciocínio também gasta esses tokens. Curto, ele responde em 5 a 10 s.
-          max_tokens: 2500,
-          reasoning_effort: 'low',
-          temperature: 0.7,
-          options: { rejectIfBusy: true },
-        })
-        const resposta = await analisarComCloudflare(
-          tentarCloudflare, f, AbortSignal.timeout(Math.min(TEMPO_CLOUDFLARE_MS, resta)), corpoReserva, validar,
-        )
-        if (resposta.ok) return resposta
-      }
-    }
-    if (gemini.motivo === 'erro' || !lotou) break
+    if (gemini.ok || gemini.motivo === 'erro' || !lotou) break
   }
 
   return gemini

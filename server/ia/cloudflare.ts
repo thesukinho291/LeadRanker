@@ -1,4 +1,4 @@
-// IA reserva: Cloudflare Workers AI. Só entra quando o Gemini falha.
+// IA reserva: Cloudflare Workers AI.
 import type { RespostaIa } from './gemini.js'
 import type { ResultadoIa } from './validar.js'
 
@@ -28,6 +28,10 @@ export async function analisarComCloudflare(
       body: corpo,
       signal: sinal,
     })
+    if (sinal.aborted) {
+      void resposta.body?.cancel().catch(() => {})
+      return { ok: false, motivo: 'lotado' }
+    }
     status = resposta.status
     const dados = await resposta.json().catch((erro: unknown) => {
       if (tempoEsgotado(sinal, erro)) throw erro
@@ -48,12 +52,11 @@ export async function analisarComCloudflare(
     } else if (resposta.ok && dados?.success) {
       // Conforme o modelo, o texto vem em "response" ou em "choices", como na OpenAI.
       const ia = validar(dados.result?.response ?? dados.result?.choices?.[0]?.message?.content)
-      console.error('Cloudflare assumiu', { status, code: code ?? null })
       return { ok: true, ia }
     }
   } catch (erro) {
     if (tempoEsgotado(sinal, erro)) motivo = 'lotado'
   }
-  console.error(`Cloudflare falhou (${motivo})`, { status: status ?? null, code: code ?? null })
+  if (!sinal.aborted) console.error(`Cloudflare falhou (${motivo})`, { status: status ?? null, code: code ?? null })
   return { ok: false, motivo }
 }
