@@ -26,6 +26,13 @@ describe('polos da semana', () => {
     })
   })
 
+  it('cidade saturada fica atrás, mesmo crescendo mais', () => {
+    const ranking = montarRanking([
+      cidade('Saturada', 'MG', 10_000, 90, [80, 40, 60]), cidade('Calma', 'MG', 10_000, 1), cidade('Meio', 'MG', 10_000, 2, [80, 40, 15]),
+    ], publico)
+    expect(ranking.at(-1)).toMatchObject({ id: 'saturada-mg', concorrencia: 'alta' })
+  })
+
   it('vira a semana à meia-noite em São Paulo', () => {
     expect(semanaEm(new Date('2026-12-21T02:59:59Z'))).toMatchObject({ inicio: '2026-12-14', fim: '2026-12-20' })
     expect(semanaEm(new Date('2026-12-21T03:00:00Z'))).toMatchObject({ inicio: '2026-12-21', fim: '2026-12-27', corte: '2026-12-21T03:00:00.000Z' })

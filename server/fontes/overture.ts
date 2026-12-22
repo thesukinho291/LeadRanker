@@ -155,23 +155,22 @@ export class FonteOverture implements FonteDeEmpresas {
 
   constructor(private readonly ler: Ler = lerStorage) {}
 
-  private async lerArquivo(caminho: string) {
-    const guardado = this.recentes.get(caminho)
-    if (guardado) return guardado
-    const bytes = await this.ler(caminho)
-    if (bytes === null) return null
+  private async empresasDe(municipio: Municipio): Promise<Linha[]> {
+    const caminho = `v1/${municipio.uf.toLowerCase()}/${municipio.slug}.json.gz`
+    const bytes = this.recentes.get(caminho) ?? await this.ler(caminho)
+    if (bytes === null) return []
+    const empresas = await lerEmpresas(bytes, municipio)
+    // Só guarda depois de conferir: um download estragado não pode ficar na memória.
     this.recentes.set(caminho, bytes)
     if (this.recentes.size > ARQUIVOS_NA_MEMORIA) this.recentes.delete(this.recentes.keys().next().value!)
-    return bytes
+    return empresas
   }
 
   async buscar(cidade: string, nicho: string): Promise<EmpresaBruta[]> {
     const municipio = municipioDaBusca(cidade)
     if (!municipio) return []
-    const bytes = await this.lerArquivo(`v1/${municipio.uf.toLowerCase()}/${municipio.slug}.json.gz`)
-    if (bytes === null) return []
     const aceitaMercado = nichoAceitaSupermercado(nicho)
-    const linhas = semTelefoneRepetido((await lerEmpresas(bytes, municipio)).filter(filtroDoRamo(nicho))
+    const linhas = semTelefoneRepetido((await this.empresasDe(municipio)).filter(filtroDoRamo(nicho))
       .filter(([, nome, tipo]) => aceitaMercado || !pareceSupermercado({ name: nome, shop: tipo })))
     const nomes = new Map<string, number>()
     for (const [, nome] of linhas) {

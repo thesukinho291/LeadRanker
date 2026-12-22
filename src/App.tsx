@@ -56,7 +56,7 @@ export function App() {
         <Routes>
           <Route path="/" element={<Inicio anonimo={anonimo} />} />
           <Route path="/buscar" element={<Buscar anonimo={anonimo} nomeDoLogin={primeiroNome(sessao.user.user_metadata)} />} />
-          <Route path="/polos" element={<Polos />} />
+          <Route path="/polos" element={<Polos anonimo={anonimo} />} />
           <Route path="/leads" element={<Leads />} />
           <Route path="/integracao" element={<Integracao />} />
           <Route path="/crm-teste" element={<CrmTeste />} />

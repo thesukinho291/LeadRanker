@@ -135,6 +135,13 @@ describe('FonteOverture', () => {
     expect(ler.mock.calls.map(([c]) => c.split('/')[2].split('.')[0])).toEqual(['extrema', 'sorocaba', 'itu', 'salto', 'extrema'])
   })
 
+  it('download estragado não fica na memória', async () => {
+    const ler = vi.fn(async () => arquivo([empresa(1, 'Padaria')])).mockResolvedValueOnce(Buffer.from([0]))
+    const fonte = new FonteOverture(ler)
+    await expect(fonte.buscar('Extrema', 'padaria')).rejects.toThrow()
+    expect(await fonte.buscar('Extrema', 'padaria')).toHaveLength(1)
+  })
+
   it('fora dos ramos, acha as palavras em qualquer ordem no nome', async () => {
     const fonte = new FonteOverture(async () => arquivo([empresa(1, 'Solar Sul Energia', 'contractor'), empresa(2, 'Energia Pura', 'gym')]))
     expect((await fonte.buscar('Extrema', 'energia solar')).map((e) => e.nome)).toEqual(['Solar Sul Energia'])

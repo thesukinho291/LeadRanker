@@ -64,7 +64,8 @@ for (;;) {
 for (const c of cidades.values()) {
   const vezes = new Map<string, number>()
   for (const e of c.empresas) for (const t of e[4] as string[]) {
-    if (t.startsWith('+55') && normalizarTelefone(t)) vezes.set(t.slice(3, 5), (vezes.get(t.slice(3, 5)) ?? 0) + 1)
+    const ddd = t.startsWith('+55') && normalizarTelefone(t)?.slice(3, 5)
+    if (ddd) vezes.set(ddd, (vezes.get(ddd) ?? 0) + 1)
   }
   const ddd = [...vezes].sort((a, b) => b[1] - a[1])[0]?.[0]
   for (const e of c.empresas) {

@@ -74,7 +74,9 @@ export function montarRanking(cidades: readonly LinhaCidade[], publico: Publico)
       + (considerarConcorrencia ? (1 - posicao) * 25 : 0)
     return { polo, pontos }
   })
-  return pontuadas.sort((a, b) => b.pontos - a.pontos || a.polo.id.localeCompare(b.polo.id)).map(({ polo }) => polo)
+  // Cidade saturada só aparece se faltar cidade melhor.
+  const saturada = ({ polo }: { polo: Polo }) => Number(polo.concorrencia === 'alta')
+  return pontuadas.sort((a, b) => saturada(a) - saturada(b) || b.pontos - a.pontos || a.polo.id.localeCompare(b.polo.id)).map(({ polo }) => polo)
 }
 
 const DIA = 86_400_000

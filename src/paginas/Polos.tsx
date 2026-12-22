@@ -39,7 +39,7 @@ function EsqueletoPolos() {
   )
 }
 
-export function Polos() {
+export function Polos({ anonimo = false }: { anonimo?: boolean }) {
   const [dados, setDados] = useState<RespostaPolos | null>(null)
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState('')
@@ -92,6 +92,10 @@ export function Polos() {
                 Escolhidos para quem vende <strong>{ofertaLimpa}</strong>.{' '}
                 <Link to="/perfil" className="alvo-link underline">Mudar</Link>
               </p>
+            ) : anonimo ? (
+              <p>Exemplo para quem vende <strong>{ofertaLimpa}</strong>.</p>
+            ) : ofertaLimpa ? (
+              <p>Não consegui escolher pelo que você vende agora. Estas são boas para qualquer negócio. Tente de novo mais tarde.</p>
             ) : (
               <p>
                 Diga o que você vende e eu escolho melhor.{' '}
@@ -129,8 +133,8 @@ export function Polos() {
             const cresceu = formatarPorcentagem(polo.cresceu)
             const concorrencia = textoConcorrencia(polo.concorrencia)
             const ramos = polo.ramos.slice(0, 3)
-            const textoAlvos = dados?.personalizado
-              ? `${formatarInteiro(polo.alvos)} ${polo.alvos === 1 ? 'empresa' : 'empresas'} para o que você vende`
+            const textoAlvos = dados?.personalizado || anonimo
+              ? `${formatarInteiro(polo.alvos)} ${polo.alvos === 1 ? 'empresa' : 'empresas'} para ${anonimo ? 'quem vende isso' : 'o que você vende'}`
               : `${formatarInteiro(polo.alvos)} ${polo.alvos === 1 ? 'empresa' : 'empresas'} com telefone`
 
             return (

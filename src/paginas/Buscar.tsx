@@ -104,7 +104,7 @@ function Campo({ id, rotulo, dica, erro, largo, children }: {
 
 export function Buscar({ anonimo = false, nomeDoLogin = '' }: { anonimo?: boolean; nomeDoLogin?: string }) {
   const idBase = useId()
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const [iniciais] = useState(() => {
     const daUrl = lerBuscaDaUrl(params)
     const texto = lerTextoGuardado()
@@ -197,10 +197,13 @@ export function Buscar({ anonimo = false, nomeDoLogin = '' }: { anonimo?: boolea
     }
   }, [anonimo, iniciais.tinhaGuardada])
 
-  // Quando veio de um polo com ramo e cidade na URL, leva o foco direto ao botão de buscar.
+  // Veio de um polo: os campos já estão prontos, então o foco vai direto ao botão de buscar.
+  // A URL é limpa para o botão voltar não trazer o polo por cima de uma busca feita depois.
   useEffect(() => {
-    if (iniciais.veioDaUrl) botaoBuscar.current?.focus()
-  }, [iniciais.veioDaUrl])
+    if (!iniciais.veioDaUrl) return
+    setParams({}, { replace: true })
+    botaoBuscar.current?.focus({ preventScroll: true })
+  }, [iniciais.veioDaUrl, setParams])
 
   // Campo com erro: o foco vai para ele. Corrigir o erro não mexe no foco.
   useEffect(() => {
