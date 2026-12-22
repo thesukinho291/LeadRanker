@@ -3,6 +3,7 @@
 import type { Lead } from '../leads/repositorio.js'
 
 export function montarPayload(lead: Lead, agora: Date) {
+  const eOverture = lead.osm_type === 'overture'
   return {
     evento: 'lead.enviado' as const,
     enviado_em: agora.toISOString(),
@@ -22,8 +23,8 @@ export function montarPayload(lead: Lead, agora: Date) {
       confianca: lead.confianca ?? {},
       etapa: lead.etapa,
       mensagem: lead.mensagem ?? '',
-      origem: 'openstreetmap' as const,
-      osm_url: `https://www.openstreetmap.org/${lead.osm_type}/${lead.osm_id}`,
+      origem: eOverture ? 'overture' as const : 'openstreetmap' as const,
+      osm_url: eOverture ? '' : `https://www.openstreetmap.org/${lead.osm_type}/${lead.osm_id}`,
     },
   }
 }

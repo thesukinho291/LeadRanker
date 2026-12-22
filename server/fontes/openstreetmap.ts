@@ -1,10 +1,10 @@
 // Busca empresas no OpenStreetMap: Nominatim acha a cidade, Overpass acha as empresas.
 // Regras do Nominatim: no máximo 1 pedido por segundo e um User-Agent que identifique o app.
+import { perfilInstagram, prioridadeContato } from './contato.js'
 import { filtrosPorNicho, nichoAceitaSupermercado, pareceSupermercado } from './filtros.js'
 import { detectarRede } from './rede.js'
 import { normalizarTexto } from './texto.js'
 import type { EmpresaBruta, FonteDeEmpresas } from './tipos.js'
-import { normalizarTelefone } from '../qualidade/telefone.js'
 
 export class CidadeNaoEncontrada extends Error {}
 export class MapaIndisponivel extends Error {}
@@ -86,20 +86,6 @@ function lerEmail(valor: string) {
   const email = valor.split(/[;,]/, 1)[0].trim().toLowerCase()
   // Só letras, números e . _ + -: o resto é raro e quebraria o link de e-mail da ficha.
   return email.length <= 254 && /^[a-z0-9_+-]+(?:\.[a-z0-9_+-]+)*@(?:[a-z0-9]+(?:-+[a-z0-9]+)*\.)+[a-z]{2,}$/.test(email) ? email : ''
-}
-
-const CAMINHOS_INSTAGRAM = new Set(['p', 'reel', 'reels', 'tv', 'stories', 'explore', 'accounts', 'direct', 'about', 'legal', 'developer', 'challenge', 'embed'])
-
-function perfilInstagram(site: string) {
-  const perfil = /^(?:https?:\/\/)?(?:www\.)?instagram\.com\/([\w.]{1,30})\/?(?:[?#].*)?$/i.exec(site)
-  return perfil !== null && !/^\.|\.\.|\.$/.test(perfil[1]) && !CAMINHOS_INSTAGRAM.has(perfil[1].toLowerCase())
-}
-
-function prioridadeContato(empresa: EmpresaBruta) {
-  if (normalizarTelefone(empresa.telefoneBruto)) return 0
-  if (empresa.instagram || empresa.email) return 1
-  if (empresa.site) return 2
-  return 3
 }
 
 export class FonteOpenStreetMap implements FonteDeEmpresas {

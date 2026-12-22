@@ -1,7 +1,7 @@
-// Formato comum de uma empresa vinda de qualquer fonte (hoje só o OpenStreetMap).
+// Formato comum de uma empresa vinda de qualquer fonte.
 // Para trocar de fonte, basta outra classe que implemente FonteDeEmpresas.
 export type EmpresaBruta = {
-  osmType: 'node' | 'way' | 'relation'
+  osmType: 'node' | 'way' | 'relation' | 'overture'
   osmId: number
   nome: string
   telefoneBruto: string

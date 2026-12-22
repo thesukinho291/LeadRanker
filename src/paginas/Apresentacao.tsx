@@ -8,7 +8,7 @@ import '../apresentacao.css'
 const blocos = [
   [
     'Escolha a cidade e o ramo. A lista vem do mapa.',
-    'O LeadRanker procura empresas no OpenStreetMap e mostra com quem vale a pena falar primeiro.',
+    'O LeadRanker procura empresas em mapas abertos e mostra com quem vale a pena falar primeiro.',
   ],
   [
     'Cada empresa ganha uma nota, com o motivo ao lado.',
@@ -121,7 +121,7 @@ export default function Apresentacao() {
       </main>
 
       <footer className="apresentacao-rodape">
-        LeadRanker · dados do mapa © <a href="https://www.openstreetmap.org/copyright">colaboradores do OpenStreetMap</a>
+        LeadRanker · dados do mapa © <a href="https://overturemaps.org">Overture Maps Foundation</a> e <a href="https://www.openstreetmap.org/copyright">colaboradores do OpenStreetMap</a>
       </footer>
     </div>
   )

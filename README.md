@@ -41,9 +41,9 @@ Para dizer que combina, ela tem que copiar um trecho do site ou dos dados da emp
 
 Ela não procura empresa, não calcula a nota e não envia nada.
 
-## Por que OpenStreetMap
+## De onde vêm as empresas
 
-O Google Places é pago, e raspar o Google Maps não é uma opção. O OpenStreetMap é aberto. O lado ruim é que falta dado: muita empresa aparece sem telefone. Por isso a ficha deixa corrigir os dados na mão e mostra de onde veio cada um.
+O Google Places é pago, e raspar o Google Maps não é uma opção. Os dados do Overture Maps são abertos e quase todas as empresas vêm com telefone: baixei os do Brasil e separei um arquivo por cidade (`scripts/polos`). Se a cidade não tem arquivo ou ele falha, a busca usa o OpenStreetMap. Dado aberto também erra. Por isso a ficha deixa corrigir os dados na mão e mostra de onde veio cada um.
 
 ## Mandando para um CRM
 

@@ -1,6 +1,7 @@
 # Como uma empresa chega no CRM
 
 O envio é um `POST` na URL do webhook, com os dados da empresa em JSON.
+Para empresas do Overture, `lead.origem` é `overture` e `lead.osm_url` é uma string vazia.
 
 ```text
 LeadRanker                                   CRM

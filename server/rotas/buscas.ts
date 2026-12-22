@@ -7,7 +7,9 @@ import { lerCorpoJson } from '../http/corpo.js'
 import { responderErro } from '../http/erro.js'
 import { validar } from '../http/validar.js'
 import { cacheSupabase } from '../fontes/cacheSupabase.js'
+import { FonteComReserva } from '../fontes/comReserva.js'
 import { CidadeNaoEncontrada, FonteOpenStreetMap, MapaIndisponivel, chaveBusca, type CacheMapa } from '../fontes/openstreetmap.js'
+import { FonteOverture } from '../fontes/overture.js'
 import type { EmpresaBruta, FonteDeEmpresas } from '../fontes/tipos.js'
 import { repositorioLeads, type Lead } from '../leads/repositorio.js'
 import { salvarBusca } from '../leads/salvarBusca.js'
@@ -51,7 +53,7 @@ const chaveOsm = (empresa: EmpresaBruta) => `${empresa.osmType}/${empresa.osmId}
 function depsPadrao(): DepsBuscas {
   return {
     autenticar: autenticarPadrao,
-    fonte: new FonteOpenStreetMap({ fetch, cache: cacheSupabase }),
+    fonte: new FonteComReserva(new FonteOverture(), new FonteOpenStreetMap({ fetch, cache: cacheSupabase })),
     lerCacheBusca: cacheSupabase.lerBusca,
     usarLimite: (ownerId) => usarLimite(ownerId, 'busca'),
     existentes: buscarExistentes,

@@ -11,6 +11,7 @@ import { Integracao } from './paginas/Integracao'
 import { CrmTeste } from './paginas/CrmTeste'
 import { Api } from './paginas/Api'
 import { MeuPerfil } from './paginas/MeuPerfil'
+import { Polos } from './paginas/Polos'
 
 const Apresentacao = lazy(() => import('./paginas/Apresentacao'))
 
@@ -55,6 +56,7 @@ export function App() {
         <Routes>
           <Route path="/" element={<Inicio anonimo={anonimo} />} />
           <Route path="/buscar" element={<Buscar anonimo={anonimo} nomeDoLogin={primeiroNome(sessao.user.user_metadata)} />} />
+          <Route path="/polos" element={<Polos />} />
           <Route path="/leads" element={<Leads />} />
           <Route path="/integracao" element={<Integracao />} />
           <Route path="/crm-teste" element={<CrmTeste />} />

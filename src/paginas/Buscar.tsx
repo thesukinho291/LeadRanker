@@ -1,6 +1,6 @@
 // Tela Buscar: fala em cima e o palco da rua de ponta a ponta embaixo.
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { Rua } from '../componentes/Rua'
 import { SetasDaRua } from '../componentes/SetasDaRua'
 import { api, ErroApi } from '../lib/api'
@@ -17,6 +17,7 @@ import {
   type Quantidade,
 } from '../lib/busca'
 import { CONSELHO, lojaDaRua, motivoCurto, NOME_CLASSIFICACAO, type Lead } from '../lib/leads'
+import { lerBuscaDaUrl } from '../lib/polos'
 import type { CenaDaRua } from '../rua/contrato'
 import '../estilos/buscar.css'
 
@@ -103,9 +104,22 @@ function Campo({ id, rotulo, dica, erro, largo, children }: {
 
 export function Buscar({ anonimo = false, nomeDoLogin = '' }: { anonimo?: boolean; nomeDoLogin?: string }) {
   const idBase = useId()
+  const [params] = useSearchParams()
   const [iniciais] = useState(() => {
+    const daUrl = lerBuscaDaUrl(params)
     const texto = lerTextoGuardado()
-    return { ...valoresIniciais(texto, anonimo), tinhaGuardada: lerUltimaBusca(texto) !== null }
+    const base = valoresIniciais(texto, anonimo)
+    if (daUrl) {
+      return {
+        ...base,
+        ramo: daUrl.ramo,
+        cidade: daUrl.cidade,
+        exemplo: false,
+        tinhaGuardada: true,
+        veioDaUrl: true,
+      }
+    }
+    return { ...base, tinhaGuardada: lerUltimaBusca(texto) !== null, veioDaUrl: false }
   })
 
   const [ramo, setRamo] = useState(iniciais.ramo)
@@ -182,6 +196,11 @@ export function Buscar({ anonimo = false, nomeDoLogin = '' }: { anonimo?: boolea
       conjuntoTimers.clear()
     }
   }, [anonimo, iniciais.tinhaGuardada])
+
+  // Quando veio de um polo com ramo e cidade na URL, leva o foco direto ao botão de buscar.
+  useEffect(() => {
+    if (iniciais.veioDaUrl) botaoBuscar.current?.focus()
+  }, [iniciais.veioDaUrl])
 
   // Campo com erro: o foco vai para ele. Corrigir o erro não mexe no foco.
   useEffect(() => {
@@ -623,6 +642,15 @@ export function Buscar({ anonimo = false, nomeDoLogin = '' }: { anonimo?: boolea
                 </button>
               ))}
             </div>
+
+            {fase.tipo === 'pronta' && (
+              <p className="buscar-apoio">
+                Não sabe a cidade?{' '}
+                <Link to="/polos" className="alvo-link underline text-[var(--cor-aba)]">
+                  Ver os polos da semana
+                </Link>
+              </p>
+            )}
           </>
         )}
       </section>

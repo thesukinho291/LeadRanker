@@ -6,6 +6,7 @@ import { DuckDBInstance } from '@duckdb/node-api'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { RAMOS } from '../../server/polos/ramos.ts'
+import { normalizarTelefone } from '../../server/qualidade/telefone.ts'
 
 const VERSAO = '2026-12-16'
 const [saida, arquivo = 'brasil.parquet'] = process.argv.slice(2)
@@ -54,8 +55,23 @@ for (;;) {
     const c = cidades.get(`${uf}/${chave(cidade)}`)
     const ramo = ramoDoTipo.get(tax) ?? ramoDoTipo.get(cat)
     if (!c || ramo === undefined) { fora++; continue }
-    if (conf >= 0.7 && tels?.items.length) { c.com[ramo]++; if (!site) c.semSite[ramo]++ }
     c.empresas.push([id, nome, ramoDoTipo.has(tax) ? tax : cat, Math.round(conf * 100), tels?.items ?? [], site ?? '', insta ?? '', email ?? '', rua ?? '', lat, lon])
+  }
+}
+
+// Alguns telefones vêm sem o 55 ("+64 3411-4904" é de Goiás). Só conserta quando o DDD é o da cidade:
+// o resto é número de fora do Brasil, 0800 ou incompleto, e sai.
+for (const c of cidades.values()) {
+  const vezes = new Map<string, number>()
+  for (const e of c.empresas) for (const t of e[4] as string[]) {
+    if (t.startsWith('+55') && normalizarTelefone(t)) vezes.set(t.slice(3, 5), (vezes.get(t.slice(3, 5)) ?? 0) + 1)
+  }
+  const ddd = [...vezes].sort((a, b) => b[1] - a[1])[0]?.[0]
+  for (const e of c.empresas) {
+    const tels = (e[4] as string[]).filter((t) => t.startsWith('+55') || (ddd && t.startsWith(`+${ddd}`))).map(normalizarTelefone).filter((t) => t !== null)
+    e[4] = [...new Set(tels)]
+    const ramo = ramoDoTipo.get(e[2] as string)!
+    if (Number(e[3]) >= 70 && tels.length) { c.com[ramo]++; if (!e[5]) c.semSite[ramo]++ }
   }
 }
 

@@ -12,7 +12,7 @@ const abas = [
 ]
 
 // A ordem das telas, da esquerda para a direita. Serve para a tela nova entrar pelo lado certo.
-const ORDEM = ['/buscar', '/leads', ...abas.map((aba) => aba.para)]
+const ORDEM = ['/buscar', '/polos', '/leads', ...abas.map((aba) => aba.para)]
 
 function useDirecao(pathname: string) {
   const lugar = ORDEM.indexOf(pathname)

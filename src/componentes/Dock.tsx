@@ -9,7 +9,10 @@ const itens = [
 ]
 
 export function Dock({ pathname, naConta, direcao }: { pathname: string; naConta: boolean; direcao: number }) {
-  const atual = itens.findIndex(({ para }) => (para === '/perfil' ? naConta : matchPath(para, pathname)))
+  const naBusca = Boolean(matchPath('/buscar', pathname) || matchPath('/polos', pathname))
+  const atual = itens.findIndex(({ para }) =>
+    para === '/perfil' ? naConta : para === '/buscar' ? naBusca : matchPath(para, pathname),
+  )
 
   return (
     <nav ref={useLente()} id="dock-app" className="dock" data-flutua data-direcao={direcao} aria-label="Navegação principal">

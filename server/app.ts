@@ -6,6 +6,7 @@ import { rotasSaude } from './rotas/saude.js'
 import { rotasLeads } from './rotas/leads.js'
 import { rotasBuscas } from './rotas/buscas.js'
 import { rotasPerfil } from './rotas/perfil.js'
+import { rotasPolos } from './rotas/polos.js'
 import { rotasDemo } from './rotas/demo.js'
 import { rotasChaves } from './rotas/chaves.js'
 import { rotasEnvios } from './rotas/envios.js'
@@ -19,6 +20,7 @@ app.route('/saude', rotasSaude)
 app.route('/leads', rotasLeads)
 app.route('/buscas', rotasBuscas)
 app.route('/perfil', rotasPerfil)
+app.route('/polos', rotasPolos)
 app.route('/demo', rotasDemo)
 app.route('/chaves', rotasChaves)
 app.route('/envios', rotasEnvios)

@@ -25,6 +25,10 @@ describe('montarPayload', () => {
     expect(p.lead.osm_url).toBe('https://www.openstreetmap.org/node/123')
   })
 
+  it('identifica o Overture sem link do OpenStreetMap', () => {
+    expect(montarPayload({ ...lead, osm_type: 'overture' }, agora).lead).toMatchObject({ origem: 'overture', osm_url: '' })
+  })
+
   it('não leva dado interno (dono, texto do site, IA)', () => {
     const texto = JSON.stringify(p)
     expect(texto).not.toContain('dono')

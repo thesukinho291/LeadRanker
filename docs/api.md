@@ -9,6 +9,7 @@ Authorization: Bearer lr_SUA_CHAVE
 | Rota | O que faz |
 |---|---|
 | `POST /api/buscas` | Procura empresas no mapa e salva (até 30 por busca) |
+| `GET /api/polos` | Sugere até 5 cidades para a oferta da conta |
 | `GET /api/leads` | Lista as empresas |
 | `GET /api/leads/resumo` | Total e quantidade por etapa |
 | `GET /api/leads/:id` | Uma empresa |
@@ -25,6 +26,9 @@ As etapas são `novo`, `contatado`, `respondeu`, `fechou` e `perdido`.
 Em `POST /api/buscas`, `novas` é opcional e começa como `false`. Use `true` para pular empresas que já estão na conta.
 O campo `restantes` conta as empresas encontradas que ainda faltam salvar após a busca, inclusive quando o mapa usa o resultado guardado. Na demonstração, vale 0.
 O campo `email` do lead traz o e-mail do mapa ou uma string vazia.
+
+Em `GET /api/polos`, `semana` traz `inicio` e `fim` (segunda a domingo, no horário de São Paulo). A resposta inclui `oferta`, `personalizado` e `polos`.
+Cada polo traz `id`, `nome`, `uf`, `cresceu` (em %), `alvos`, `semSite`, `concorrencia` e até três `ramos` com `chave`, `nome` e `quantidade`. `semSite` e `concorrencia` podem ser nulos.
 
 ## Exemplos
 
