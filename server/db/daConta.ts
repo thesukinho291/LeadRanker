@@ -24,12 +24,12 @@ function semDono(l: Linha): Linha {
 export function daConta(ownerId: string, cliente: SupabaseClient = clienteServico()) {
   const comDono = (linhas: Linha[]) => linhas.map((l) => ({ ...semDono(l), owner_id: ownerId }))
   return {
-    select: (tabela: TabelaDaConta, colunas = '*', opcoes?: { count?: 'exact' }) =>
+    select: (tabela: TabelaDaConta, colunas = '*', opcoes?: { count?: 'exact'; head?: boolean }) =>
       cliente.from(tabela).select(colunas, opcoes).eq('owner_id', ownerId),
     insert: (tabela: TabelaDaConta, linhas: Linha[]) => cliente.from(tabela).insert(comDono(linhas)),
     update: (tabela: TabelaDaConta, valores: Linha) => cliente.from(tabela).update(semDono(valores)).eq('owner_id', ownerId),
     delete: (tabela: TabelaDaConta) => cliente.from(tabela).delete().eq('owner_id', ownerId),
-    upsert: (tabela: TabelaDaConta, linhas: Linha[], onConflict: string) =>
-      cliente.from(tabela).upsert(comDono(linhas), { onConflict }),
+    upsert: (tabela: TabelaDaConta, linhas: Linha[], onConflict: string, opcoes?: { ignoreDuplicates: true }) =>
+      cliente.from(tabela).upsert(comDono(linhas), { onConflict, ...opcoes }),
   }
 }

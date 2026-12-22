@@ -69,7 +69,7 @@ export function Integracao() {
   const [teste, setTeste] = useState<Teste | null>(null)
   const [testando, setTestando] = useState(false)
   const [filtro, setFiltro] = useState('')
-  const [envios, setEnvios] = useState<Envio[]>([])
+  const [lista, setLista] = useState<{ estado: 'carregando' } | { estado: 'erro'; mensagem: string } | { estado: 'pronta'; envios: Envio[] }>({ estado: 'carregando' })
   const [aberto, setAberto] = useState<string | null>(null)
   const timerCopia = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -79,12 +79,15 @@ export function Integracao() {
 
   // Só vale a resposta do último pedido: trocar de filtro rápido não mistura as listas.
   const pedido = useRef(0)
+  const filtroAtual = useRef('')
   const carregarEnvios = useCallback(() => {
     const meu = ++pedido.current
-    api<{ envios: Envio[] }>('GET', `/envios${filtro ? `?status=${filtro}` : ''}`)
-      .then((r) => meu === pedido.current && setEnvios(r.envios))
-      .catch((e: Error) => meu === pedido.current && setErro(e.message))
-  }, [filtro])
+    const status = filtroAtual.current
+    setLista({ estado: 'carregando' })
+    api<{ envios: Envio[] }>('GET', `/envios${status ? `?status=${status}` : ''}`)
+      .then((r) => meu === pedido.current && setLista({ estado: 'pronta', envios: r.envios }))
+      .catch((e: Error) => meu === pedido.current && setLista({ estado: 'erro', mensagem: e.message }))
+  }, [])
 
   useEffect(() => {
     api<{ integracao: DadosIntegracao }>('GET', '/integracao')
@@ -95,7 +98,10 @@ export function Integracao() {
       .catch((e: Error) => setErro(e.message))
   }, [])
 
-  useEffect(carregarEnvios, [carregarEnvios])
+  useEffect(() => {
+    carregarEnvios()
+    return () => { pedido.current++ }
+  }, [carregarEnvios])
 
   async function acao(fn: () => Promise<{ integracao: DadosIntegracao }>, ok: string) {
     setSalvando(true)
@@ -310,20 +316,29 @@ export function Integracao() {
               key={valor}
               type="button"
               aria-pressed={filtro === valor}
-              onClick={() => setFiltro(valor)}
+              onClick={() => {
+                if (filtroAtual.current === valor) return
+                filtroAtual.current = valor
+                setFiltro(valor)
+                carregarEnvios()
+              }}
             >
               {nome}
             </button>
           ))}
         </div>
 
-        {envios.length === 0 ? (
+        {lista.estado === 'carregando' ? (
+          <p role="status" className="text-sm text-stone-500">Carregando envios…</p>
+        ) : lista.estado === 'erro' ? (
+          <p role="alert" className="text-sm text-red-700">{lista.mensagem || 'Não consegui carregar os envios.'}</p>
+        ) : lista.envios.length === 0 ? (
           <p className="text-sm text-stone-600">
             Nenhum envio nesta lista. Você pode mandar empresas pela <Link to="/leads" className="alvo-link underline">tela Empresas</Link>.
           </p>
         ) : (
           <ul className="cartao-lista divide-y divide-borda">
-            {envios.map((e) => {
+            {lista.envios.map((e) => {
               const expandido = aberto === e.id
               return (
                 <li key={e.id}>

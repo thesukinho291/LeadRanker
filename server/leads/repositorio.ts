@@ -57,26 +57,34 @@ export const repositorioLeads: RepositorioLeads = {
 
   async listar(ownerId, f) {
     const conta = daConta(ownerId)
-    let consulta = conta.select('leads', '*', { count: 'exact' })
-    if (f.etapa) consulta = consulta.eq('etapa', f.etapa)
-    if (f.classificacao) consulta = consulta.eq('classificacao', f.classificacao)
-    if (f.nota_min !== undefined) consulta = consulta.gte('nota', f.nota_min)
+    let idsEnviados: string[] = []
     if (f.enviado) {
       const { data, error } = await conta.select('envios', 'lead_id').eq('status', 'enviado')
       if (error) throw error
-      const ids = [...new Set((data as unknown as Array<{ lead_id: string }>).map((e) => e.lead_id))]
-      if (f.enviado === 'sim') {
-        if (ids.length === 0) return { leads: [], total: 0 }
-        consulta = consulta.in('id', ids)
-      } else if (ids.length > 0) {
-        consulta = consulta.not('id', 'in', `(${ids.join(',')})`)
-      }
+      idsEnviados = [...new Set((data as unknown as Array<{ lead_id: string }>).map((e) => e.lead_id))]
+      if (f.enviado === 'sim' && idsEnviados.length === 0) return { leads: [], total: 0 }
     }
+
+    function consultaFiltrada(colunas: string, head = false) {
+      let consulta = conta.select('leads', colunas, { count: 'exact', head })
+      if (f.etapa) consulta = consulta.eq('etapa', f.etapa)
+      if (f.classificacao) consulta = consulta.eq('classificacao', f.classificacao)
+      if (f.nota_min !== undefined) consulta = consulta.gte('nota', f.nota_min)
+      if (f.enviado === 'sim') consulta = consulta.in('id', idsEnviados)
+      if (f.enviado === 'nao' && idsEnviados.length > 0) consulta = consulta.not('id', 'in', `(${idsEnviados.join(',')})`)
+      return consulta
+    }
+
     const inicio = (f.pagina - 1) * POR_PAGINA
-    const { data, count, error } = await consulta
+    const { data, count, error } = await consultaFiltrada('*')
       .order('nota', { ascending: false })
       .order('criado_em', { ascending: true })
       .range(inicio, inicio + POR_PAGINA - 1)
+    if (error?.code === 'PGRST103') {
+      const contagem = await consultaFiltrada('id', true)
+      if (contagem.error) throw contagem.error
+      return { leads: [], total: contagem.count ?? 0 }
+    }
     if (error) throw error
     return { leads: (data as unknown as Lead[]).map(semDono), total: count ?? 0 }
   },
