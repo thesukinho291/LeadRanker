@@ -11,6 +11,7 @@ export const NOMES_CONTATO = {
   site: 'Site',
   endereco: 'Endereço',
   instagram: 'Instagram',
+  email: 'E-mail',
 }
 
 export type Contato = keyof typeof NOMES_CONTATO
@@ -38,6 +39,7 @@ export interface Lead {
   whatsapp: string | null
   site: string
   instagram: string
+  email?: string
   endereco: string
   cidade: string
   nicho: string
@@ -137,6 +139,14 @@ export function linkInstagram(valor: string): string | undefined {
   if (perfil) usuario = perfil[1]
   if (!/^[a-z\d_](?:[a-z\d_.]{0,28}[a-z\d_])?$/i.test(usuario) || usuario.includes('..')) return
   return `https://www.instagram.com/${usuario}`
+}
+
+export function linkEmail(valor?: string | null): string | undefined {
+  if (!valor || /[\r\n]/.test(valor)) return
+  const email = valor.trim()
+  // O mesmo formato que o servidor aceita: assim nada precisa ser codificado no link.
+  if (!/^[a-z0-9_+-]+(?:\.[a-z0-9_+-]+)*@(?:[a-z0-9]+(?:-+[a-z0-9]+)*\.)+[a-z]{2,}$/i.test(email)) return
+  return `mailto:${email}`
 }
 
 export const NOME_CLASSIFICACAO: Record<Classificacao, string> = {

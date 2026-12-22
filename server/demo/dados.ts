@@ -88,7 +88,7 @@ export function dadosDaDemo(ownerId: string, origem: string, agora: Date): Dados
     const camposPreenchidosOsm = 4 + (i % 4)
     const nota = calcularNota({
       // Os números da demonstração não existem de propósito; na conta entram como se fossem válidos.
-      telefone: TELEFONE_PARA_CONTA, whatsapp: whatsapp ? TELEFONE_PARA_CONTA : '', instagram, site: siteAnalise, rede, motivoRede,
+      telefone: TELEFONE_PARA_CONTA, whatsapp: whatsapp ? TELEFONE_PARA_CONTA : '', instagram, email: '', site: siteAnalise, rede, motivoRede,
       camposPreenchidosOsm, editadoEm, agora, confianca, ia,
     })
     return {
@@ -100,6 +100,7 @@ export function dadosDaDemo(ownerId: string, origem: string, agora: Date): Dados
       whatsapp,
       site,
       instagram,
+      email: '',
       endereco,
       cidade: 'Sorocaba',
       nicho,

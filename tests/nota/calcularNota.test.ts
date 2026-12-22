@@ -4,7 +4,7 @@ import { calcularNota, type DadosParaNota } from '../../server/nota/calcularNota
 import { mensagemPadrao } from '../../server/nota/mensagemPadrao'
 
 const A: DadosParaNota = {
-  telefone: '(15) 3232-1010', whatsapp: '', instagram: '', site: null,
+  telefone: '(15) 3232-1010', whatsapp: '', instagram: '', email: '', site: null,
   rede: false, motivoRede: '', camposPreenchidosOsm: 4, editadoEm: null,
   agora: new Date('2026-12-16'),
   confianca: { telefone: { nivel: 'media', origem: 'mapa', motivo: '' }, whatsapp: null, site: null, endereco: null, instagram: null },
@@ -21,6 +21,14 @@ describe('arredondarComoPython', () => {
 describe('calcularNota', () => {
   const ia = { combina: { nivel: 'alta' as const, motivo: 'Pode usar um catálogo.' }, parece_ativa: 'sim' as const }
   const site = { statusCode: 200, temFormulario: true, temWhatsapp: false, telefonesSite: [] }
+
+  it('dá 6 pontos ao e-mail e limita a soma de contatos indiretos a 12', () => {
+    const entrada = { ...A, telefone: '', email: 'loja@exemplo.test' }
+    const nota = calcularNota(entrada)
+    expect(nota.partes.falar).toBe(6)
+    expect(nota.motivos[0]).toContain('e-mail')
+    expect(calcularNota({ ...entrada, instagram: '@exemplo', site }).partes.falar).toBe(12)
+  })
 
   it('busca tem quatro partes e nota provisória', () => {
     expect(calcularNota(A)).toMatchObject({

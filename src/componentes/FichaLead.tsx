@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom'
 import { Link } from 'react-router'
 import { api, ErroApi } from '../lib/api'
 import {
-  CONSELHO, linkInstagram, linkSite, linkTelefone, motivoCurto, motivosDasPartes,
+  CONSELHO, linkEmail, linkInstagram, linkSite, linkTelefone, motivoCurto, motivosDasPartes,
   NOME_CLASSIFICACAO, NOME_CONFIANCA, NOME_ETAPA, NOMES_CONTATO, PARTES_NOTA,
   ramoECidade, sugestoesDisponiveis,
   type Confianca, type Etapa, type Lead, type ParteNota, type Sugestao,
@@ -275,6 +275,7 @@ function MioloFicha({ lead, proxima, aoAtualizar, aoIr, aoExcluir, aoNaoSalvar, 
   const bloqueiaSugestao = Boolean(salvandoSugestao || escrevendo || editando)
 
   const ramo = ramoECidade(lead)
+  const email = lead.email?.trim() || ''
   const motivo = motivoCurto(lead)
   const complemento = [ramo && `${ramo.replace(/\.$/, '')}.`, motivo].filter(Boolean).join(' ')
   const temAvisos = Boolean(partes?.pontos.provisoria || lead.rede || lead.duplicado_de)
@@ -442,9 +443,10 @@ function MioloFicha({ lead, proxima, aoAtualizar, aoIr, aoExcluir, aoNaoSalvar, 
                 <CampoContato nome={NOMES_CONTATO.whatsapp} valor={lead.whatsapp} confianca={lead.confianca?.whatsapp} />
                 <CampoContato nome={NOMES_CONTATO.site} valor={lead.site} href={linkSite(lead.site)} confianca={lead.confianca?.site} />
                 <CampoContato nome={NOMES_CONTATO.instagram} valor={lead.instagram} href={linkInstagram(lead.instagram)} confianca={lead.confianca?.instagram} />
+                <CampoContato nome={NOMES_CONTATO.email} valor={email} href={linkEmail(email)} confianca={lead.confianca?.email} />
                 <CampoContato nome={NOMES_CONTATO.endereco} valor={lead.endereco} confianca={lead.confianca?.endereco} />
               </dl>
-              {!lead.telefone && !lead.whatsapp && !lead.site && !lead.instagram && !lead.endereco && (
+              {!lead.telefone && !lead.whatsapp && !lead.site && !lead.instagram && !email && !lead.endereco && (
                 <p className="mt-2 text-sm text-stone-600">Sem contatos disponíveis.</p>
               )}
 

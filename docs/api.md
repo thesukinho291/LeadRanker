@@ -22,6 +22,10 @@ Authorization: Bearer lr_SUA_CHAVE
 
 As etapas são `novo`, `contatado`, `respondeu`, `fechou` e `perdido`.
 
+Em `POST /api/buscas`, `novas` é opcional e começa como `false`. Use `true` para pular empresas que já estão na conta.
+O campo `restantes` conta as empresas encontradas que ainda faltam salvar após a busca, inclusive quando o mapa usa o resultado guardado. Na demonstração, vale 0.
+O campo `email` do lead traz o e-mail do mapa ou uma string vazia.
+
 ## Exemplos
 
 ```bash

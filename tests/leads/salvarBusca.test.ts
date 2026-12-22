@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { montarLinhas, type LeadExistente } from '../../server/leads/salvarBusca'
+import { montarLinhas, salvarBusca, type LeadExistente } from '../../server/leads/salvarBusca'
 import type { EmpresaBruta } from '../../server/fontes/tipos'
 
 const agora = new Date('2026-12-16T12:00:00Z')
@@ -12,6 +12,7 @@ function empresa(extra: Partial<EmpresaBruta> = {}): EmpresaBruta {
     telefoneBruto: '(15) 3232-1010',
     site: '',
     instagram: '',
+    email: '',
     endereco: 'Rua A, 1 - Centro',
     lat: -23.5,
     lon: -47.45,
@@ -25,6 +26,11 @@ function empresa(extra: Partial<EmpresaBruta> = {}): EmpresaBruta {
 }
 
 describe('montarLinhas', () => {
+  it('grava o e-mail e conta o contato na nota', () => {
+    const [lead] = montarLinhas([empresa({ telefoneBruto: '', email: 'loja@exemplo.test' })], [], 'Sorocaba', 'padaria', agora)
+    expect(lead).toMatchObject({ email: 'loja@exemplo.test', nota_partes: { falar: 6 } })
+  })
+
   it('monta o lead com telefone padronizado, nota e confiança', () => {
     const [l] = montarLinhas([empresa()], [], 'Sorocaba', 'padaria', agora)
     expect(l.osm_type).toBe('node')
@@ -99,5 +105,26 @@ describe('montarLinhas', () => {
   it('sem telefone com DDD, deixa o telefone vazio em vez de inventar', () => {
     const [l] = montarLinhas([empresa({ telefoneBruto: '3232-1010' })], [], 'Sorocaba', 'padaria', agora)
     expect(l.telefone).toBeNull()
+  })
+})
+
+describe('salvarBusca', () => {
+  it('acha o lead editado mesmo depois das primeiras 1.000 linhas', async () => {
+    const outros = Array.from({ length: 1000 }, (_, i) => ({
+      id: `a${i}`, osm_type: 'node', osm_id: 5000 + i, nome: `Outra ${i}`, telefone: null, whatsapp: null, site: '', instagram: '',
+      endereco: '', lat: 0, lon: 0, editados: [], site_analise: null,
+    }))
+    const editado = { ...outros[0], id: 'z', osm_id: 10, nome: 'Padaria Exemplo', telefone: '+5515999998888', editados: ['telefone'] }
+    const banco = [...outros, editado]
+    let gravadas: Array<Record<string, unknown>> = []
+    const conta = {
+      select: () => ({ order: () => ({ range: async (de: number, ate: number) => ({ data: banco.slice(de, Math.min(ate, de + 999) + 1), error: null }) }) }),
+      upsert: (_tabela: string, linhas: Array<Record<string, unknown>>) => {
+        gravadas = linhas
+        return { select: async () => ({ data: linhas, error: null }) }
+      },
+    }
+    await salvarBusca('u1', [empresa()], 'Sorocaba', 'padaria', agora, conta as never)
+    expect(gravadas[0].telefone).toBe('+5515999998888')
   })
 })

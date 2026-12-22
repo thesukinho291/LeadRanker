@@ -12,20 +12,23 @@ const autenticar = criarAutenticar({
 })
 
 const umaEmpresa: EmpresaBruta = {
-  osmType: 'node', osmId: 1, nome: 'Padaria', telefoneBruto: '', site: '', instagram: '', endereco: '',
+  osmType: 'node', osmId: 1, nome: 'Padaria', telefoneBruto: '', site: '', instagram: '', email: '', endereco: '',
   lat: 0, lon: 0, editadoEm: null, versao: null, camposPreenchidosOsm: 1, rede: false, motivoRede: '',
 }
 
 function montar(extra: Partial<DepsBuscas> = {}) {
   const salvas: Array<{ ownerId: string; empresas: EmpresaBruta[] }> = []
   let buscasNaHora = 0
+  const existentes = new Set<string>()
   const deps: DepsBuscas = {
     autenticar,
     fonte: { buscar: async () => [umaEmpresa] },
     lerCacheBusca: async () => null,
     usarLimite: async () => ++buscasNaHora <= 10,
+    existentes: async () => new Set(existentes),
     salvar: async (ownerId, empresas) => {
       salvas.push({ ownerId, empresas })
+      for (const e of empresas) existentes.add(`${e.osmType}/${e.osmId}`)
       return empresas.map((e) => ({ id: `id-${e.osmId}`, nome: e.nome }))
     },
     leadsDaDemo: async () => [{ id: 'demo-1', nome: 'Exemplo' }],
@@ -52,8 +55,22 @@ describe('POST /buscas', () => {
     const { app, salvas } = montar()
     const r = await buscar(app, valida)
     expect(r.status).toBe(201)
-    expect(await r.json()).toEqual({ leads: [{ id: 'id-1', nome: 'Padaria' }] })
+    expect(await r.json()).toEqual({ leads: [{ id: 'id-1', nome: 'Padaria' }], restantes: 0 })
     expect(salvas[0].ownerId).toBe('u1')
+  })
+
+  it('pula empresas já salvas por tipo e ID, inclusive com o mapa fora', async () => {
+    const empresas = [umaEmpresa, { ...umaEmpresa, osmType: 'way' as const }, { ...umaEmpresa, osmId: 2 }]
+    const { app, salvas } = montar({
+      fonte: { buscar: async () => { throw new MapaIndisponivel('504') } },
+      lerCacheBusca: async () => ({ empresas, criadoEm: 0 }),
+    })
+    const pedido = { ...valida, quantidade: 1 }
+    expect(await (await buscar(app, pedido)).json()).toMatchObject({ restantes: 2 })
+    expect(await (await buscar(app, { ...pedido, novas: true })).json()).toMatchObject({ restantes: 1 })
+    expect(salvas[1].empresas).toEqual([empresas[1]])
+    expect(await (await buscar(app, { ...pedido, novas: true })).json()).toMatchObject({ restantes: 0 })
+    expect(salvas[2].empresas).toEqual([empresas[2]])
   })
 
   it('quantidade 50 responde 400 apontando o campo', async () => {
@@ -115,6 +132,7 @@ describe('POST /buscas', () => {
     expect(r.status).toBe(201)
     const corpo = await r.json()
     expect(corpo.leads).toEqual([{ id: 'demo-1', nome: 'Exemplo' }])
+    expect(corpo.restantes).toBe(0)
     expect(corpo.aviso).toBe('Na demonstração a busca mostra um exemplo pronto, sem consultar o mapa.')
     expect(chamouMapa).toBe(false)
   })

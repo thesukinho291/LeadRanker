@@ -28,12 +28,29 @@ type Perfil = {
   exemplosTexto: string
 }
 
+type PedidoBusca = {
+  ramo: string
+  cidade: string
+  quantidade: Quantidade
+  novas?: boolean
+}
+
 type Fase =
   | { tipo: 'pronta' }
-  | { tipo: 'procurando'; cidade: string; devagar: boolean }
-  | { tipo: 'achou'; leads: Lead[]; atual: string; andou: boolean; cidade: string; aviso?: string }
-  | { tipo: 'nada'; ramo: string; cidade: string }
-  | { tipo: 'falhou'; mensagem: string }
+  | { tipo: 'procurando'; ramo: string; cidade: string; devagar: boolean }
+  | {
+      tipo: 'achou'
+      leads: Lead[]
+      atual: string
+      andou: boolean
+      ramo: string
+      cidade: string
+      quantidade: Quantidade
+      restantes: number
+      aviso?: string
+    }
+  | { tipo: 'nada'; ramo: string; cidade: string; novas?: boolean }
+  | { tipo: 'falhou'; mensagem: string; pedido?: PedidoBusca }
 
 type CampoFoco = 'oferta' | 'nome' | 'nicho' | 'cidade'
 const ORDEM_FOCO: CampoFoco[] = ['oferta', 'nome', 'nicho', 'cidade']
@@ -243,30 +260,32 @@ export function Buscar({ anonimo = false, nomeDoLogin = '' }: { anonimo?: boolea
     }
   }
 
-  async function procurar() {
-    const cidadeLimpa = cidade.trim()
-    const ramoLimpo = ramo.trim()
+  async function procurar(pedido?: PedidoBusca) {
+    const cidadeLimpa = (pedido?.cidade ?? cidade).trim()
+    const ramoLimpo = (pedido?.ramo ?? ramo).trim()
+    const quantidadeBusca = pedido?.quantidade ?? quantidade
+    const novas = Boolean(pedido?.novas)
     const inicio = Date.now()
 
-    setFase({ tipo: 'procurando', cidade: cidadeLimpa, devagar: false })
+    setFase({ tipo: 'procurando', ramo: ramoLimpo, cidade: cidadeLimpa, devagar: false })
     const timerDevagar = agendar(() => {
       setFase((atual) => (atual.tipo === 'procurando' ? { ...atual, devagar: true } : atual))
     }, AVISO_DEMORA_MS)
 
-    let resposta: { leads: Lead[]; aviso?: string } | ErroApi
+    const corpo = novas
+      ? { cidade: cidadeLimpa, nicho: ramoLimpo, quantidade: quantidadeBusca, novas: true }
+      : { cidade: cidadeLimpa, nicho: ramoLimpo, quantidade: quantidadeBusca }
+
+    let resposta: { leads: Lead[]; aviso?: string; restantes?: number } | ErroApi
     try {
-      resposta = await api<{ leads: Lead[]; aviso?: string }>('POST', '/buscas', {
-        cidade: cidadeLimpa,
-        nicho: ramoLimpo,
-        quantidade,
-      })
+      resposta = await api<{ leads: Lead[]; aviso?: string; restantes?: number }>('POST', '/buscas', corpo)
     } catch (e) {
       resposta = comoErroApi(e)
     }
     cancelarTimer(timerDevagar)
     // Fica guardada mesmo se a pessoa já foi para outra tela: as empresas entraram na conta dela.
     if (!(resposta instanceof ErroApi)) {
-      gravarTextoGuardado(guardarUltimaBusca({ ramo: ramoLimpo, cidade: cidadeLimpa, quantidade }))
+      gravarTextoGuardado(guardarUltimaBusca({ ramo: ramoLimpo, cidade: cidadeLimpa, quantidade: quantidadeBusca }))
     }
     if (!vivo.current) return
     // Resposta rápida demais: segura um instante para a rua não piscar.
@@ -280,7 +299,7 @@ export function Buscar({ anonimo = false, nomeDoLogin = '' }: { anonimo?: boolea
         setFase({ tipo: 'pronta' })
         mostrarErros(errosDosCampos)
       } else {
-        setFase({ tipo: 'falhou', mensagem: resposta.message })
+        setFase({ tipo: 'falhou', mensagem: resposta.message, pedido })
       }
       return
     }
@@ -289,7 +308,7 @@ export function Buscar({ anonimo = false, nomeDoLogin = '' }: { anonimo?: boolea
     const ordenados = ordenarPorNota(resposta.leads)
     const primeira = escolherPrimeira(ordenados)
     if (!primeira) {
-      setFase({ tipo: 'nada', ramo: ramoLimpo, cidade: cidadeLimpa })
+      setFase({ tipo: 'nada', ramo: ramoLimpo, cidade: cidadeLimpa, novas })
       return
     }
     setTotalEmpresas((atual) => Math.max(atual ?? 0, ordenados.length))
@@ -298,7 +317,10 @@ export function Buscar({ anonimo = false, nomeDoLogin = '' }: { anonimo?: boolea
       leads: ordenados,
       atual: primeira.id,
       andou: false,
+      ramo: ramoLimpo,
       cidade: cidadeLimpa,
+      quantidade: quantidadeBusca,
+      restantes: resposta.restantes ?? 0,
       aviso: resposta.aviso,
     })
   }
@@ -317,7 +339,10 @@ export function Buscar({ anonimo = false, nomeDoLogin = '' }: { anonimo?: boolea
     enviando.current = true
     setErros({})
     try {
-      if (await completarPerfil()) await procurar()
+      // Falhou ao trazer outras e a pessoa não mudou nada: tentar de novo repete o mesmo pedido.
+      const falhado = fase.tipo === 'falhou' ? fase.pedido : undefined
+      const mesmo = falhado && falhado.ramo === ramo.trim() && falhado.cidade === cidade.trim() && falhado.quantidade === quantidade
+      if (await completarPerfil()) await procurar(mesmo ? falhado : undefined)
     } finally {
       enviando.current = false
     }
@@ -336,6 +361,17 @@ export function Buscar({ anonimo = false, nomeDoLogin = '' }: { anonimo?: boolea
     setFase({ tipo: 'pronta' })
   }
 
+  async function trazerOutras() {
+    if (enviando.current || fase.tipo !== 'achou') return
+    enviando.current = true
+    setErros({})
+    try {
+      await procurar({ ramo: fase.ramo, cidade: fase.cidade, quantidade: fase.quantidade, novas: true })
+    } finally {
+      enviando.current = false
+    }
+  }
+
   const escolherLoja = useCallback((id: string) => {
     setFase((atual) => {
       if (atual.tipo !== 'achou' || atual.atual === id) return atual
@@ -345,7 +381,7 @@ export function Buscar({ anonimo = false, nomeDoLogin = '' }: { anonimo?: boolea
   }, [])
 
   const cena = useMemo<CenaDaRua>(() => {
-    if (fase.tipo === 'procurando') return { tipo: 'procurando', ramo, cidade }
+    if (fase.tipo === 'procurando') return { tipo: 'procurando', ramo: fase.ramo, cidade: fase.cidade }
     if (fase.tipo === 'achou') {
       return {
         tipo: 'lojas',
@@ -370,7 +406,9 @@ export function Buscar({ anonimo = false, nomeDoLogin = '' }: { anonimo?: boolea
           ? `${empresa.nome}, nota ${empresa.nota}. ${indice + 1} de ${fase.leads.length}.`
           : contarEmpresas(fase.leads.length, fase.cidade)
         : fase.tipo === 'nada'
-          ? `Não achei nada em ${fase.cidade}.`
+          ? fase.novas
+            ? `Você já tem todas. O mapa não mostra outras empresas de ${fase.ramo} em ${fase.cidade}. Tente outro ramo ou uma cidade vizinha.`
+            : `Não achei nada em ${fase.cidade}.`
           : fase.tipo === 'falhou'
             ? `A busca não terminou. ${fase.mensagem}`
             : ''
@@ -392,9 +430,16 @@ export function Buscar({ anonimo = false, nomeDoLogin = '' }: { anonimo?: boolea
           <>
             <div className="buscar-topo-achou">
               <p className="buscar-apoio">{contarEmpresas(fase.leads.length, fase.cidade)}</p>
-              <button type="button" onClick={buscarDeNovo} className="botao">
-                Buscar de novo
-              </button>
+              <div className="buscar-topo-acoes">
+                {fase.restantes > 0 && (
+                  <button type="button" onClick={trazerOutras} className="botao">
+                    Trazer outras
+                  </button>
+                )}
+                <button type="button" onClick={buscarDeNovo} className="botao">
+                  Buscar de novo
+                </button>
+              </div>
             </div>
 
             {fase.aviso && <p className="buscar-aviso">{fase.aviso}</p>}
@@ -432,7 +477,7 @@ export function Buscar({ anonimo = false, nomeDoLogin = '' }: { anonimo?: boolea
               {fase.tipo === 'procurando'
                 ? `Procurando em ${fase.cidade}…`
                 : fase.tipo === 'nada'
-                  ? `Não achei nada em ${fase.cidade}.`
+                  ? fase.novas ? 'Você já tem todas.' : `Não achei nada em ${fase.cidade}.`
                   : fase.tipo === 'falhou'
                     ? 'A busca não terminou.'
                     : 'Com quem você quer falar?'}
@@ -447,7 +492,15 @@ export function Buscar({ anonimo = false, nomeDoLogin = '' }: { anonimo?: boolea
                 </p>
               ) : fase.tipo === 'nada' ? (
                 <p>
-                  No mapa, <strong>{fase.ramo}</strong> pode ter outro nome. Tente uma palavra parecida ou uma cidade vizinha.
+                  {fase.novas ? (
+                    <>
+                      O mapa não mostra outras empresas de <strong>{fase.ramo}</strong> em {fase.cidade}. Tente outro ramo ou uma cidade vizinha.
+                    </>
+                  ) : (
+                    <>
+                      No mapa, <strong>{fase.ramo}</strong> pode ter outro nome. Tente uma palavra parecida ou uma cidade vizinha.
+                    </>
+                  )}
                 </p>
               ) : fase.tipo === 'falhou' ? (
                 <p>{fase.mensagem} O que você digitou continua aqui.</p>

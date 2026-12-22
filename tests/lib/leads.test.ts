@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { camposMudados, escolherLead, linkInstagram, linkSite, linkTelefone, lojaDaRua, motivoCurto, motivosDasPartes, proximaParaFalar, ramoECidade, sugestoesDisponiveis, type DadosEdicao, type Lead, type Sugestao } from '../../src/lib/leads'
+import { camposMudados, escolherLead, linkEmail, linkInstagram, linkSite, linkTelefone, lojaDaRua, motivoCurto, motivosDasPartes, proximaParaFalar, ramoECidade, sugestoesDisponiveis, type DadosEdicao, type Lead, type Sugestao } from '../../src/lib/leads'
 
 describe('motivosDasPartes', () => {
   const lead = {
@@ -97,6 +97,32 @@ describe('links de contato', () => {
   it.each(['javascript:alert(1)', 'ftp://loja.example', 'https://', 'https://loja.example@outro.example', 'site da loja'])(
     'deixa o site %s como texto',
     (valor) => expect(linkSite(valor)).toBeUndefined(),
+  )
+
+  it('cria mailto: só para e-mail simples válido', () => {
+    expect(linkEmail('contato@loja.com.br')).toBe('mailto:contato@loja.com.br')
+    expect(linkEmail(' vendas+site@sub.loja-1.example ')).toBe('mailto:vendas+site@sub.loja-1.example')
+    expect(linkEmail(undefined)).toBeUndefined()
+    expect(linkEmail('')).toBeUndefined()
+  })
+
+  it.each([
+    'contato @loja.com',
+    'contato@loja.com\n',
+    'contato@loja.com\r\nbcc=outro@loja.com',
+    'contato@loja.com?subject=oi',
+    'contato@loja.com&cc=outro@loja.com',
+    'mailto:contato@loja.com',
+    'loja#vendas@loja.com',
+    'loja%0A@loja.com',
+    'contato@loja',
+    'contato@loja..com',
+    '.contato@loja.com',
+    'contato.@loja.com',
+    'a@b@c.com',
+  ])(
+    'deixa o e-mail %s como texto',
+    (valor) => expect(linkEmail(valor)).toBeUndefined(),
   )
 })
 

@@ -118,9 +118,9 @@ describe('pareceSupermercado', () => {
 describe('FonteOpenStreetMap', () => {
   it('pede metadados ao Overpass (out meta center)', async () => {
     const { fonte, chamadas } = montar({})
-    await fonte.buscar('Sorocaba', 'Padaria', 10)
+    await fonte.buscar('Sorocaba', 'Padaria')
     const consulta = decodeURIComponent(chamadas.find((c) => c.url.includes('overpass'))!.corpo!)
-    expect(consulta).toContain('out meta center')
+    expect(consulta).toContain('out meta center 500;')
     expect(consulta).toContain('node["shop"~"^(bakery|pastry)$"](')
   })
 
@@ -132,9 +132,9 @@ describe('FonteOpenStreetMap', () => {
         elemento(3, { name: 'Minuto Pão de Açúcar', shop: 'supermarket' }),
       ],
     }
-    const padaria = await montar({ overpass: Response.json(comMercados) }).fonte.buscar('Sorocaba', 'Padaria', 10)
+    const padaria = await montar({ overpass: Response.json(comMercados) }).fonte.buscar('Sorocaba', 'Padaria')
     expect(padaria.map((e) => e.nome)).toEqual(['Padaria Real'])
-    const mercado = await montar({ overpass: Response.json(comMercados) }).fonte.buscar('Sorocaba', 'Supermercado', 10)
+    const mercado = await montar({ overpass: Response.json(comMercados) }).fonte.buscar('Sorocaba', 'Supermercado')
     expect(mercado).toHaveLength(3)
   })
 
@@ -147,30 +147,30 @@ describe('FonteOpenStreetMap', () => {
         elemento(4, { name: 'Padaria Com Estado', 'addr:city': 'VOTORANTIM - SP' }),
       ],
     }
-    const r = await montar({ overpass: Response.json(vizinhas) }).fonte.buscar('Votorantim, SP', 'Padaria', 10)
+    const r = await montar({ overpass: Response.json(vizinhas) }).fonte.buscar('Votorantim, SP', 'Padaria')
     expect(r.map((e) => e.nome)).toEqual(['Padaria Centro', 'Padaria Sem Cidade', 'Padaria Com Estado'])
   })
 
   it('cidade com hífen no nome continua funcionando', async () => {
     const r = await montar({ overpass: Response.json({ elements: [elemento(1, { name: 'Padaria Embu', 'addr:city': 'Embu-Guaçu' })] }) })
-      .fonte.buscar('Embu-Guaçu', 'Padaria', 10)
+      .fonte.buscar('Embu-Guaçu', 'Padaria')
     expect(r).toHaveLength(1)
   })
 
   it('resultado guardado com o filtro antigo não é usado (chave do cache mudou)', async () => {
     const { fonte, cache } = montar({})
-    await fonte.buscar('Sorocaba', 'Padaria', 10)
-    expect([...cache.buscas.keys()]).toEqual(['v2|sorocaba|padaria'])
+    await fonte.buscar('Sorocaba', 'Padaria')
+    expect([...cache.buscas.keys()]).toEqual(['v3|sorocaba|padaria'])
   })
 
   it('cidade que o Nominatim não acha lança CidadeNaoEncontrada', async () => {
     const { fonte } = montar({ nominatim: [] })
-    await expect(fonte.buscar('Sorocabaa', 'Padaria', 10)).rejects.toBeInstanceOf(CidadeNaoEncontrada)
+    await expect(fonte.buscar('Sorocabaa', 'Padaria')).rejects.toBeInstanceOf(CidadeNaoEncontrada)
   })
 
   it('Overpass ocupado lança MapaIndisponivel', async () => {
     const { fonte } = montar({ overpass: new Response('busy', { status: 429 }) })
-    await expect(fonte.buscar('Sorocaba', 'Padaria', 10)).rejects.toBeInstanceOf(MapaIndisponivel)
+    await expect(fonte.buscar('Sorocaba', 'Padaria')).rejects.toBeInstanceOf(MapaIndisponivel)
   })
 
   const photonVotorantim = {
@@ -193,7 +193,7 @@ describe('FonteOpenStreetMap', () => {
   it('Nominatim recusando: acha a cidade pelo Photon e busca na área dela', async () => {
     const { f, chamadas } = fetchComNominatimRecusando(() => Response.json(photonVotorantim))
     const fonte = new FonteOpenStreetMap({ fetch: f, cache: cacheVazio(), esperar: async () => {}, agora: () => 0 })
-    const empresas = await fonte.buscar('Votorantim', 'Padaria', 10)
+    const empresas = await fonte.buscar('Votorantim', 'Padaria')
     expect(empresas.length).toBeGreaterThan(0)
     const consulta = decodeURIComponent(chamadas.find((c) => c.url.includes('overpass'))!.corpo!)
     expect(consulta).toContain('(-23.6500129,-47.5183865,-23.518959,-47.2971319)')
@@ -202,13 +202,13 @@ describe('FonteOpenStreetMap', () => {
   it('Nominatim recusando e Photon sem cidade no Brasil: CidadeNaoEncontrada', async () => {
     const { f } = fetchComNominatimRecusando(() => Response.json({ features: [{ properties: { countrycode: 'PT', extent: [1, 2, 3, 4] } }] }))
     const fonte = new FonteOpenStreetMap({ fetch: f, cache: cacheVazio(), esperar: async () => {}, agora: () => 0 })
-    await expect(fonte.buscar('Lisboa', 'Padaria', 10)).rejects.toBeInstanceOf(CidadeNaoEncontrada)
+    await expect(fonte.buscar('Lisboa', 'Padaria')).rejects.toBeInstanceOf(CidadeNaoEncontrada)
   })
 
   it('Nominatim e Photon fora do ar: MapaIndisponivel', async () => {
     const { f } = fetchComNominatimRecusando(() => new Response('down', { status: 502 }))
     const fonte = new FonteOpenStreetMap({ fetch: f, cache: cacheVazio(), esperar: async () => {}, agora: () => 0 })
-    await expect(fonte.buscar('Votorantim', 'Padaria', 10)).rejects.toBeInstanceOf(MapaIndisponivel)
+    await expect(fonte.buscar('Votorantim', 'Padaria')).rejects.toBeInstanceOf(MapaIndisponivel)
   })
 
   it('servidor principal do Overpass fora do ar: tenta o próximo e devolve as empresas', async () => {
@@ -220,7 +220,7 @@ describe('FonteOpenStreetMap', () => {
       return Response.json(overpass)
     }) as typeof fetch
     const fonte = new FonteOpenStreetMap({ fetch: f, cache: cacheVazio(), esperar: async () => {}, agora: () => 0 })
-    const empresas = await fonte.buscar('Sorocaba', 'Padaria', 10)
+    const empresas = await fonte.buscar('Sorocaba', 'Padaria')
     expect(empresas.length).toBeGreaterThan(0)
     expect(urls.filter((u) => !u.includes('nominatim'))).toHaveLength(2)
   })
@@ -237,7 +237,7 @@ describe('FonteOpenStreetMap', () => {
       return Response.json(overpass)
     }) as typeof fetch
     const fonte = new FonteOpenStreetMap({ fetch: f, cache: cacheVazio(), esperar: async () => {}, agora: () => 0 })
-    const empresas = await fonte.buscar('Sorocaba', 'Padaria', 10)
+    const empresas = await fonte.buscar('Sorocaba', 'Padaria')
     expect(empresas.length).toBeGreaterThan(0)
     expect(urls).toHaveLength(3)
   })
@@ -250,7 +250,7 @@ describe('FonteOpenStreetMap', () => {
       return Response.json(overpass)
     }) as typeof fetch
     const fonte = new FonteOpenStreetMap({ fetch: f, cache: cacheVazio(), esperar: async () => {}, agora: () => 0 })
-    await fonte.buscar('Sorocaba', 'Padaria', 10)
+    await fonte.buscar('Sorocaba', 'Padaria')
     expect(sinais[0]).toBeInstanceOf(AbortSignal)
   })
 
@@ -265,7 +265,7 @@ describe('FonteOpenStreetMap', () => {
       return new Promise((_, falhar) => init!.signal!.addEventListener('abort', () => falhar(new Error('cancelado'))))
     }) as typeof fetch
     const fonte = new FonteOpenStreetMap({ fetch: f, cache: cacheVazio(), esperar: async () => {}, agora: () => 0 })
-    const busca = fonte.buscar('Sorocaba', 'Padaria', 10)
+    const busca = fonte.buscar('Sorocaba', 'Padaria')
     await vi.advanceTimersByTimeAsync(3_900)
     expect(chamadas).toHaveLength(1)
     await vi.advanceTimersByTimeAsync(200)
@@ -284,7 +284,7 @@ describe('FonteOpenStreetMap', () => {
       return new Promise((responder) => setTimeout(() => responder(Response.json(overpass)), 15_000))
     }) as typeof fetch
     const fonte = new FonteOpenStreetMap({ fetch: f, cache: cacheVazio(), esperar: async () => {}, agora: () => 0 })
-    const busca = fonte.buscar('Sorocaba', 'Padaria', 10)
+    const busca = fonte.buscar('Sorocaba', 'Padaria')
     await vi.advanceTimersByTimeAsync(15_100)
     expect((await busca).length).toBeGreaterThan(0)
   })
@@ -297,7 +297,7 @@ describe('FonteOpenStreetMap', () => {
       return ++n <= 3 ? new Response('busy', { status: 504 }) : Response.json(overpass)
     }) as typeof fetch
     const fonte = new FonteOpenStreetMap({ fetch: f, cache: cacheVazio(), esperar: async (ms) => void esperas.push(ms), agora: () => 0 })
-    expect((await fonte.buscar('Sorocaba', 'Padaria', 10)).length).toBeGreaterThan(0)
+    expect((await fonte.buscar('Sorocaba', 'Padaria')).length).toBeGreaterThan(0)
     expect(esperas).toContain(5_000)
     expect(n).toBe(4)
   })
@@ -311,13 +311,13 @@ describe('FonteOpenStreetMap', () => {
       return new Response('busy', { status: 504 })
     }) as typeof fetch
     const fonte = new FonteOpenStreetMap({ fetch: f, cache: cacheVazio(), esperar: async () => {}, agora: () => relogio })
-    await expect(fonte.buscar('Sorocaba', 'Padaria', 10)).rejects.toBeInstanceOf(MapaIndisponivel)
+    await expect(fonte.buscar('Sorocaba', 'Padaria')).rejects.toBeInstanceOf(MapaIndisponivel)
     expect(n).toBe(3)
   })
 
   it('todos os servidores do Overpass falhando: MapaIndisponivel com o motivo de cada um', async () => {
     const { fonte, chamadas } = montar({ overpass: new Response('busy', { status: 429 }) })
-    const erro = await fonte.buscar('Sorocaba', 'Padaria', 10).catch((e) => e)
+    const erro = await fonte.buscar('Sorocaba', 'Padaria').catch((e) => e)
     expect(erro).toBeInstanceOf(MapaIndisponivel)
     expect(String(erro.message)).toContain('429')
     // Duas rodadas, e para: não fica insistindo em servidor público.
@@ -326,7 +326,7 @@ describe('FonteOpenStreetMap', () => {
 
   it('mesmo nome 3 vezes na busca vira rede', async () => {
     const { fonte } = montar({})
-    const r = await fonte.buscar('Sorocaba', 'Padaria', 10)
+    const r = await fonte.buscar('Sorocaba', 'Padaria')
     const reais = r.filter((e) => e.nome === 'Padaria Real')
     expect(reais).toHaveLength(3)
     expect(reais.every((e) => e.rede && e.motivoRede === 'nome aparece 3 vezes nesta busca')).toBe(true)
@@ -335,7 +335,7 @@ describe('FonteOpenStreetMap', () => {
   it('franquia conhecida vira rede, e clínica de nome parecido não', async () => {
     const nomes = ['Sorridents', 'Odonto Company', 'Orthopride Centro', 'SorriClinic Odontologia', 'Odonto Manchester']
     const { fonte } = montar({ overpass: Response.json({ elements: nomes.map((name, i) => elemento(i + 1, { name })) }) })
-    const r = await fonte.buscar('Sorocaba', 'Dentista', 10)
+    const r = await fonte.buscar('Sorocaba', 'Dentista')
     expect(r.filter((e) => e.rede).map((e) => e.nome).sort()).toEqual(['Odonto Company', 'Orthopride Centro', 'Sorridents'])
   })
 
@@ -349,35 +349,67 @@ describe('FonteOpenStreetMap', () => {
 
   it('marca conhecida vira rede', async () => {
     const { fonte } = montar({})
-    const r = await fonte.buscar('Sorocaba', 'Padaria', 10)
+    const r = await fonte.buscar('Sorocaba', 'Padaria')
     expect(r.find((e) => e.nome === 'Subway Centro')).toMatchObject({ rede: true, motivoRede: "nome contém 'subway'" })
   })
 
   it('guarda data e versão da última edição e ignora elemento sem nome', async () => {
     const { fonte } = montar({})
-    const r = await fonte.buscar('Sorocaba', 'Padaria', 10)
+    const r = await fonte.buscar('Sorocaba', 'Padaria')
     expect(r).toHaveLength(5)
     expect(r[0]).toMatchObject({ osmType: 'node', osmId: 1, editadoEm: '2021-03-04T10:00:00Z', versao: 7, telefoneBruto: '(15) 3232-1010', endereco: 'Rua A, 1', camposPreenchidosOsm: 4 })
     expect(r.find((e) => e.nome === 'Pão da Vila')).toMatchObject({ site: 'http://paodavila.com.br', instagram: '@paodavila' })
   })
 
-  it('respeita a quantidade pedida', async () => {
+  it('devolve todas as empresas encontradas', async () => {
     const { fonte } = montar({})
-    expect(await fonte.buscar('Sorocaba', 'Padaria', 2)).toHaveLength(2)
+    expect(await fonte.buscar('Sorocaba', 'Padaria')).toHaveLength(5)
+  })
+
+  it('ordena os contatos e guarda a mesma ordem no cache', async () => {
+    const elements = [
+      elemento(1, { name: 'Sem contato', phone: '3232-1010' }),
+      elemento(2, { name: 'Site', website: 'https://exemplo.test' }),
+      elemento(3, { name: 'Rede Subway', phone: '(15) 3232-1010' }),
+      elemento(4, { name: 'Perfil', website: 'www.instagram.com/perfil/' }),
+      elemento(5, { name: 'E-mail', 'contact:email': ' VENDAS@EXEMPLO.TEST ; outro@exemplo.test' }),
+      elemento(6, { name: 'Celular', 'contact:mobile': '(15) 99999-1010' }),
+      elemento(7, { name: 'Publicação', website: 'https://instagram.com/p/abc', email: 'invalido; valido@exemplo.test' }),
+    ]
+    const { fonte, cache } = montar({ overpass: Response.json({ elements }) })
+    const empresas = await fonte.buscar('Sorocaba', 'Padaria')
+    expect(empresas.map((e) => e.osmId)).toEqual([6, 3, 4, 5, 2, 7, 1])
+    expect(empresas[2]).toMatchObject({ site: '', instagram: 'www.instagram.com/perfil/' })
+    expect(empresas[3].email).toBe('vendas@exemplo.test')
+    expect(empresas[5]).toMatchObject({ instagram: '', email: '' })
+    expect(cache.buscas.get('v3|sorocaba|padaria')?.empresas).toEqual(empresas)
+  })
+
+  it('usa o contact:email quando o email não serve, e não aceita endereço que quebra o link', async () => {
+    const elements = [
+      elemento(1, { name: 'Dois campos', email: 'invalido', 'contact:email': 'vendas@exemplo.test' }),
+      elemento(2, { name: 'Com assunto', email: 'a?subject=x@exemplo.test' }),
+      elemento(3, { name: 'Só pontos', website: 'https://instagram.com/..' }),
+    ]
+    const empresas = await montar({ overpass: Response.json({ elements }) }).fonte.buscar('Sorocaba', 'Padaria')
+    const porId = (id: number) => empresas.find((e) => e.osmId === id)
+    expect(porId(1)?.email).toBe('vendas@exemplo.test')
+    expect(porId(2)?.email).toBe('')
+    expect(porId(3)).toMatchObject({ site: 'https://instagram.com/..', instagram: '' })
   })
 
   it('espera 1 segundo entre dois pedidos ao Nominatim', async () => {
     const { fonte, esperas } = montar({})
-    await fonte.buscar('Sorocaba', 'Padaria', 10)
-    await fonte.buscar('Votorantim', 'Padaria', 10)
+    await fonte.buscar('Sorocaba', 'Padaria')
+    await fonte.buscar('Votorantim', 'Padaria')
     expect(esperas).toEqual([1000])
   })
 
   it('usa o cache de menos de 7 dias e não chama o Overpass', async () => {
     const { fonte, chamadas } = montar({})
-    await fonte.buscar('Sorocaba', 'Padaria', 10)
+    await fonte.buscar('Sorocaba', 'Padaria')
     const antes = chamadas.length
-    await fonte.buscar('sorocaba', 'padaria', 10)
+    await fonte.buscar('sorocaba', 'padaria')
     expect(chamadas.length).toBe(antes)
   })
 })

@@ -63,6 +63,7 @@ export function notaDoLead(lead: Lead, site: AnaliseSite | null, confianca: Conf
     telefone: texto(lead.telefone),
     whatsapp: texto(lead.whatsapp),
     instagram: texto(lead.instagram),
+    email: texto(lead.email),
     site,
     rede: Boolean(lead.rede),
     motivoRede: texto(lead.motivo_rede),

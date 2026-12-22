@@ -28,6 +28,7 @@ export type LeadExistente = {
   ia?: unknown
 }
 
+const LINHAS_POR_VEZ = 1000
 const COLUNAS_EXISTENTE = 'id,osm_type,osm_id,nome,telefone,whatsapp,site,instagram,endereco,lat,lon,editados,site_analise,ia'
 
 export function montarLinhas(
@@ -76,6 +77,7 @@ export function montarLinhas(
       telefone: telefone ?? '',
       whatsapp: whatsapp ?? '',
       instagram,
+      email: emp.email,
       site: analise,
       rede: emp.rede,
       motivoRede: emp.motivoRede,
@@ -99,6 +101,7 @@ export function montarLinhas(
       site_analise: analise,
       whatsapp,
       instagram,
+      email: emp.email,
       endereco,
       cidade,
       nicho,
@@ -126,12 +129,18 @@ export async function salvarBusca(
   cidade: string,
   nicho: string,
   agora = new Date(),
+  conta: Pick<ReturnType<typeof daConta>, 'select' | 'upsert'> = daConta(ownerId),
 ): Promise<Lead[]> {
   if (empresas.length === 0) return []
-  const conta = daConta(ownerId)
-  const { data: existentes, error: e1 } = await conta.select('leads', COLUNAS_EXISTENTE)
-  if (e1) throw e1
-  const linhas = montarLinhas(empresas, existentes as unknown as LeadExistente[], cidade, nicho, agora)
+  // O Supabase devolve no máximo 1.000 linhas por vez. Lead que ficasse de fora perderia o que a pessoa editou.
+  const existentes: LeadExistente[] = []
+  for (let inicio = 0; ; inicio += LINHAS_POR_VEZ) {
+    const { data, error } = await conta.select('leads', COLUNAS_EXISTENTE).order('id').range(inicio, inicio + LINHAS_POR_VEZ - 1)
+    if (error) throw error
+    existentes.push(...(data as unknown as LeadExistente[]))
+    if (data.length < LINHAS_POR_VEZ) break
+  }
+  const linhas = montarLinhas(empresas, existentes, cidade, nicho, agora)
   const { data, error } = await conta.upsert('leads', linhas, 'owner_id,osm_type,osm_id').select()
   if (error) throw error
   const salvos = (data as unknown as Lead[]).map(({ owner_id: _o, ...resto }) => resto)

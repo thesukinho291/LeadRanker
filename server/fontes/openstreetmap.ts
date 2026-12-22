@@ -4,6 +4,7 @@ import { filtrosPorNicho, nichoAceitaSupermercado, pareceSupermercado } from './
 import { detectarRede } from './rede.js'
 import { normalizarTexto } from './texto.js'
 import type { EmpresaBruta, FonteDeEmpresas } from './tipos.js'
+import { normalizarTelefone } from '../qualidade/telefone.js'
 
 export class CidadeNaoEncontrada extends Error {}
 export class MapaIndisponivel extends Error {}
@@ -42,8 +43,8 @@ const VALIDADE_CACHE_MS = 7 * 24 * 3600 * 1000
 const INTERVALO_NOMINATIM_MS = 1000
 
 export function chaveBusca(cidade: string, nicho: string) {
-  // "v2": buscas guardadas com os filtros antigos (que traziam supermercado em "padaria") não valem mais.
-  return `v2|${normalizarTexto(cidade)}|${normalizarTexto(nicho)}`
+  // A v3 guarda todos os resultados, com e-mail e na ordem dos contatos.
+  return `v3|${normalizarTexto(cidade)}|${normalizarTexto(nicho)}`
 }
 
 // Só o nome da cidade: tira ", SP", " - SP" ou "/SP" do fim. O hífen sem espaço fica (Embu-Guaçu).
@@ -81,6 +82,26 @@ function montarEndereco(t: Record<string, string>) {
 
 const CAMPOS_UTEIS = ['name', 'phone', 'contact:phone', 'website', 'contact:website', 'addr:street', 'addr:housenumber', 'opening_hours']
 
+function lerEmail(valor: string) {
+  const email = valor.split(/[;,]/, 1)[0].trim().toLowerCase()
+  // Só letras, números e . _ + -: o resto é raro e quebraria o link de e-mail da ficha.
+  return email.length <= 254 && /^[a-z0-9_+-]+(?:\.[a-z0-9_+-]+)*@(?:[a-z0-9]+(?:-+[a-z0-9]+)*\.)+[a-z]{2,}$/.test(email) ? email : ''
+}
+
+const CAMINHOS_INSTAGRAM = new Set(['p', 'reel', 'reels', 'tv', 'stories', 'explore', 'accounts', 'direct', 'about', 'legal', 'developer', 'challenge', 'embed'])
+
+function perfilInstagram(site: string) {
+  const perfil = /^(?:https?:\/\/)?(?:www\.)?instagram\.com\/([\w.]{1,30})\/?(?:[?#].*)?$/i.exec(site)
+  return perfil !== null && !/^\.|\.\.|\.$/.test(perfil[1]) && !CAMINHOS_INSTAGRAM.has(perfil[1].toLowerCase())
+}
+
+function prioridadeContato(empresa: EmpresaBruta) {
+  if (normalizarTelefone(empresa.telefoneBruto)) return 0
+  if (empresa.instagram || empresa.email) return 1
+  if (empresa.site) return 2
+  return 3
+}
+
 export class FonteOpenStreetMap implements FonteDeEmpresas {
   private ultimoNominatim = -Infinity
   private readonly esperar: (ms: number) => Promise<void>
@@ -91,20 +112,20 @@ export class FonteOpenStreetMap implements FonteDeEmpresas {
     this.agora = deps.agora ?? Date.now
   }
 
-  async buscar(cidade: string, nicho: string, quantidade: number): Promise<EmpresaBruta[]> {
-    const qtd = Math.max(1, Math.min(quantidade, 50))
+  async buscar(cidade: string, nicho: string): Promise<EmpresaBruta[]> {
     const chave = chaveBusca(cidade, nicho)
     const guardada = await this.deps.cache.lerBusca(chave)
-    if (guardada && Date.now() - guardada.criadoEm < VALIDADE_CACHE_MS) return guardada.empresas.slice(0, qtd)
+    if (guardada && Date.now() - guardada.criadoEm < VALIDADE_CACHE_MS) return guardada.empresas
 
     const bbox = await this.caixaDaCidade(cidade)
-    const elementos = await this.consultarOverpass(nicho, bbox, qtd)
+    const elementos = await this.consultarOverpass(nicho, bbox)
     const aceitaMercado = nichoAceitaSupermercado(nicho)
     const daCidade = elementos.filter((e) => mesmaCidade(e.tags?.['addr:city'], cidade))
     const doNicho = aceitaMercado ? daCidade : daCidade.filter((e) => !pareceSupermercado(e.tags ?? {}))
     const empresas = this.montarEmpresas(doNicho)
+      .sort((a, b) => prioridadeContato(a) - prioridadeContato(b) || Number(a.rede) - Number(b.rede))
     await this.deps.cache.gravarBusca(chave, empresas)
-    return empresas.slice(0, qtd)
+    return empresas
   }
 
   private async caixaDaCidade(cidade: string): Promise<Bbox> {
@@ -164,10 +185,10 @@ export class FonteOpenStreetMap implements FonteDeEmpresas {
     return [sul, oeste, norte, leste]
   }
 
-  private async consultarOverpass(nicho: string, [s, o, n, l]: Bbox, qtd: number): Promise<ElementoOsm[]> {
+  private async consultarOverpass(nicho: string, [s, o, n, l]: Bbox): Promise<ElementoOsm[]> {
     const area = `(${s},${o},${n},${l})`
     const blocos = filtrosPorNicho(nicho).flatMap((f) => [`node${f}${area};`, `way${f}${area};`, `relation${f}${area};`])
-    const consulta = `[out:json][timeout:25];\n(\n  ${blocos.join(' ')}\n);\nout meta center ${Math.max(qtd * 5, 40)};`
+    const consulta = `[out:json][timeout:25];\n(\n  ${blocos.join(' ')}\n);\nout meta center 500;`
     const inicio = this.agora()
     try {
       return await this.rodadaOverpass(consulta)
@@ -253,13 +274,17 @@ export class FonteOpenStreetMap implements FonteDeEmpresas {
       if (vistos.has(chave)) continue
       vistos.add(chave)
       const { rede, motivo } = detectarRede(t, nomes)
+      const site = (t.website || t['contact:website'] || '').trim()
+      const instagram = (t['contact:instagram'] || t.instagram || t['social_media:instagram'] || '').trim()
+      const siteEhInstagram = perfilInstagram(site)
       empresas.push({
         osmType: e.type,
         osmId: e.id,
         nome: t.name.trim(),
-        telefoneBruto: t.phone || t['contact:phone'] || t.mobile || '',
-        site: t.website || t['contact:website'] || '',
-        instagram: (t['contact:instagram'] || t.instagram || t['social_media:instagram'] || '').trim(),
+        telefoneBruto: t.phone || t['contact:phone'] || t.mobile || t['contact:mobile'] || '',
+        site: siteEhInstagram ? '' : site,
+        instagram: instagram || (siteEhInstagram ? site : ''),
+        email: lerEmail(t.email ?? '') || lerEmail(t['contact:email'] ?? ''),
         endereco: montarEndereco(t),
         lat: e.lat ?? e.center?.lat ?? 0,
         lon: e.lon ?? e.center?.lon ?? 0,

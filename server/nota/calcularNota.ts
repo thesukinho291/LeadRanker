@@ -8,6 +8,7 @@ export type DadosParaNota = {
   telefone: string
   whatsapp: string
   instagram: string
+  email: string
   site: Pick<AnaliseSite, 'statusCode' | 'temFormulario' | 'temWhatsapp' | 'telefonesSite'> | null
   rede: boolean
   motivoRede: string
@@ -53,6 +54,12 @@ function parteFalar(d: DadosParaNota, siteAbre: boolean): [number, string] {
   const instagram = d.instagram.trim() ? (d.confianca.instagram?.nivel === 'baixa' ? 3 : 6) : 0
   const site = siteAbre && (d.site?.temFormulario || d.site?.temWhatsapp || d.site?.telefonesSite.some(normalizarTelefone))
     ? (d.confianca.site?.nivel === 'baixa' ? 3 : 6) : 0
+  if (d.email.trim()) {
+    const canais = ['por e-mail']
+    if (instagram) canais.push('pelo Instagram')
+    if (site) canais.push('pelo site')
+    return [Math.min(12, 6 + instagram + site), `Dá para falar ${canais.join(' ou ')}.`]
+  }
   if (instagram && site) return [instagram + site, 'Dá para falar pelo Instagram ou pelo site.']
   if (instagram) return [instagram, 'Dá para falar pelo Instagram.']
   if (site) return [site, 'O site tem um canal de contato.']

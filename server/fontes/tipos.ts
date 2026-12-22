@@ -7,6 +7,7 @@ export type EmpresaBruta = {
   telefoneBruto: string
   site: string
   instagram: string
+  email: string
   endereco: string
   lat: number
   lon: number
@@ -18,5 +19,5 @@ export type EmpresaBruta = {
 }
 
 export interface FonteDeEmpresas {
-  buscar(cidade: string, nicho: string, quantidade: number): Promise<EmpresaBruta[]>
+  buscar(cidade: string, nicho: string): Promise<EmpresaBruta[]>
 }
